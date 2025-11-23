@@ -441,3 +441,723 @@ PPT 内容要包括（不能直接截 Vivado 结构图，要自己画）：
 > 你要交的是：一个能在 FPGA 上“输入 / 生成 / 存储 / 显示 / 运算矩阵”的小系统，带完善的错误与配置机制，最好再加一个卷积加速模块和整套文档（PPT+视频），外加的话可以做一个好用的 PC UI。
 
 如果你愿意，我可以下一步帮你把这些需求拆成更细的“模块清单 + 开发路线图”，方便直接按步骤实现。
+
+
+
+**English Answer**
+
+To finish this *Architecture Design Document*, you basically need to do three things:
+
+1. describe all I/O devices you use,
+2. describe your module structure,
+3. give your FSM (states + state diagram). 
+
+Below is a **concrete “how-to” plan** tailored for your **FPGA Matrix Calculator**.
+
+---
+
+## Overall plan
+
+1. **Part 1 – I/O devices**
+
+   * Put a board picture and mark where each switch, button, LED, 7-seg, UART pins are.
+   * Write short text descriptions for each I/O and how your system uses it.
+
+2. **Part 2 – Structure**
+
+   * Draw a **block diagram** of your whole circuit (top module + submodules + connections).
+   * Make a **table of modules**: name, inputs, outputs, function.
+   * This part is like your “system architecture”.
+
+3. **Part 3 – FSM**
+
+   * List all states of your control logic (main controller).
+   * Draw a **state transition diagram** showing how states change with user operations / flags.
+
+You can fill the document part by part following this.
+
+---
+
+## Part 1 – Input/Output devices
+
+The document asks you to: 
+
+* Mark positions of input / output devices on the board image.
+* Attach explanations for each device in your system.
+
+### Step 1: Choose your actual I/O list
+
+Based on your project requirement (matrix calculator), you likely have:
+
+* **Input devices**
+
+  * **Switches (SW)**
+
+    * Choose a few bits to select mode / operation type.
+    * Example:
+
+      * `SW[2:0]`: select main function
+
+        * 000: Matrix input
+        * 001: Matrix random generation
+        * 010: Matrix display
+        * 011: Matrix operation
+        * 100: Parameter configuration
+  * **Buttons (BTN)**
+
+    * For “confirm / start / reset / next step”.
+    * Example:
+
+      * `BTN0`: confirm current selection / input
+      * `BTN1`: reset system
+  * **UART RX**
+
+    * Input from PC: matrix dimensions, elements, number of matrices, configuration parameters.
+
+* **Output devices**
+
+  * **LEDs**
+
+    * One LED for “error indicator”.
+
+      * `LED0`: 1 = illegal input / state error, 0 = normal.
+    * Optional: more LEDs for debug or “matrix created” indicator.
+  * **7-segment display (7-seg)**
+
+    * Show **operation type** (T/A/B/C/J etc.) and **countdown time**.
+    * Example:
+
+      * `7seg[7:0]` + `7seg_sel[3:0]` (depends on board).
+      * Use one digit showing remaining seconds, another digit showing operation type.
+  * **UART TX**
+
+    * Output to PC:
+
+      * matrix list
+      * selected operands
+      * calculation results
+      * convolution results and cycle count (if you implement convolution).
+
+### Step 2: Put this into the document
+
+1. Insert the **board picture** (from lab manual or board manual).
+2. On the picture, use arrows/text boxes to mark:
+
+   * SW group
+   * BTN group
+   * LED group
+   * 7-seg area
+   * UART pins (or USB-UART interface).
+3. Write a short **subsection** like:
+
+> **Input devices**
+>
+> * `SW[2:0]`: Select system working mode (matrix input / random generation / display / operation / configuration).
+> * `BTN0`: Confirm the current choice or start the operation.
+> * `BTN1`: System reset.
+> * `UART_RX`: Receive matrix dimensions, elements, and configuration parameters from PC.
+
+> **Output devices**
+>
+> * `LED0`: Error indicator (lights when illegal input / operation).
+> * `7-segment`: Display operation type and countdown timer value.
+> * `UART_TX`: Display stored matrices, operands, and operation results in text format.
+
+This exactly matches the style of the Rock-Paper-Scissors example, just with your own content. 
+
+---
+
+## Part 2 – Project structure
+
+The doc requires: 
+
+* A **circuit structure diagram**
+
+  * showing top-level module and submodules, their I/O ports and relationships
+  * **Do NOT** use Vivado auto-generated diagram.
+* A **table** explaining each module: name, inputs, outputs, function.
+
+### Step 1: Decide your module list
+
+For the matrix calculator, a reasonable module decomposition is:
+
+1. **Top module** `matrix_calc_top`
+
+   * Connects board I/O (SW, BTN, LED, 7seg, UART).
+   * Instantiates all submodules.
+
+2. **UART interface modules**
+
+   * `uart_rx` – receive characters & commands from PC
+   * `uart_tx` – send formatted text back to PC
+
+3. **Command parser & text formatter**
+
+   * `uart_cmd_parser` – decode UART input into: mode, matrix specs, elements, configuration.
+   * `uart_display` – convert internal data (matrices, numbers) into text stream for `uart_tx`.
+
+4. **Matrix storage manager**
+
+   * `matrix_mem` – RAM / registers storing matrices by (m, n, index).
+   * Handles “overwrite when full” rule (round-robin per size).
+
+5. **Random number generator + random matrix generator**
+
+   * `rng` – LFSR-based pseudo-random generator.
+   * `rand_matrix_gen` – uses `rng` to fill matrix elements.
+
+6. **Matrix operation unit (ALU)**
+
+   * `matrix_op` – includes: transpose / add / scalar multiply / multiply.
+   * Inside it, you may split further:
+
+     * `transpose_unit`
+     * `add_unit`
+     * `scalar_mult_unit`
+     * `matmul_unit`
+
+7. **Convolution module** (if you plan to implement)
+
+   * `conv2d` – reads the ROM image, takes a 3×3 kernel, outputs 8×10 result + cycle count.
+
+8. **Control FSM (main controller)**
+
+   * `ctrl_fsm` – main state machine: handles menu, input flow, operand selection, countdown, operation start/end.
+
+9. **Timer / countdown module**
+
+   * `countdown_timer` – provides 1 Hz tick and maintains countdown value for display & timeout logic.
+
+10. **Display controller**
+
+    * `seg_driver` – drive 7-seg from internal numeric values.
+    * Possibly a small `led_driver`.
+
+You don’t *have* to split exactly like this, but it is a good, clear structure.
+
+### Step 2: Draw the block diagram
+
+On a page, draw boxes and arrows:
+
+* One big box: **`matrix_calc_top`**
+
+  * On the left: inputs
+
+    * `SW`, `BTN`, `UART_RX`
+  * On the right: outputs
+
+    * `LED`, `7SEG`, `UART_TX`
+
+Inside:
+
+* `ctrl_fsm` at center (controller).
+* Connect it to:
+
+  * `uart_cmd_parser` (from `uart_rx`)
+  * `uart_display` (to `uart_tx`)
+  * `matrix_mem`
+  * `rand_matrix_gen`
+  * `matrix_op`
+  * `conv2d` (optional)
+  * `countdown_timer`
+  * `seg_driver` / `led_driver`
+
+Each arrow should have a short label, for example:
+
+* From `ctrl_fsm` to `matrix_op`: `op_type`, `start`, `operand_addrA`, `operand_addrB`.
+* From `matrix_op` back: `op_done`, `result_addr`.
+
+You can draw this in PowerPoint, draw.io, etc., then paste the image into the doc.
+
+### Step 3: Fill the module table
+
+Use a table like the given RPS example, but for your modules: 
+
+| Module name       | Input ports                                                 | Output ports                                                          | Function                                                                                    |
+| ----------------- | ----------------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `matrix_calc_top` | `SW`, `BTN`, `UART_RX`                                      | `LED`, `SEG_AN`, `SEG_SEG`, `UART_TX`                                 | Top-level module, connect board I/O and control all submodules.                             |
+| `ctrl_fsm`        | mode, flags from `uart_cmd_parser`, `timer_done`, `op_done` | control signals to `matrix_mem`, `matrix_op`, `rand_matrix_gen`, etc. | Main controller FSM: menu, input flow, operand selection, countdown, start/stop operations. |
+| `uart_rx`         | `clk`, `rx`                                                 | received byte, data_valid                                             | UART receiver, convert serial input into 8-bit data bytes.                                  |
+| `uart_tx`         | `clk`, send_byte, send_valid                                | `tx`, busy                                                            | UART transmitter, send text to PC.                                                          |
+| `uart_cmd_parser` | received bytes, data_valid                                  | mode, matrix dims, element value, control flags                       | Parse UART commands and numbers from user input.                                            |
+| `uart_display`    | matrix data, status signals                                 | text bytes to `uart_tx`                                               | Format matrices and messages into ASCII text.                                               |
+| `matrix_mem`      | write_addr, write_data, write_en, read_addr                 | read_data                                                             | Store matrices, support indexed access and overwrite policy.                                |
+| `rand_matrix_gen` | start, matrix size, rng_output                              | write requests to `matrix_mem`, done                                  | Generate random matrices according to given size and count.                                 |
+| `matrix_op`       | op_type, operand addresses, control from `ctrl_fsm`         | result matrix write requests, op_done                                 | Perform transpose/add/scalar multiply/matrix multiply.                                      |
+| `conv2d` (opt.)   | kernel values, start                                        | result matrix write, done, cycle_count                                | Perform 2D convolution on ROM image with 3×3 kernel.                                        |
+| `countdown_timer` | clk, start, config_value                                    | current_count, timeout_flag                                           | Generate countdown seconds and timeout signal.                                              |
+| `seg_driver`      | op_type, current_count                                      | `SEG_AN`, `SEG_SEG`                                                   | Drive 7-seg to show operation type and countdown.                                           |
+| `led_driver`      | error_flag                                                  | `LED`                                                                 | Drive LEDs to indicate error status.                                                        |
+
+You can simplify or merge modules to match your actual code, but keep the same style.
+
+---
+
+## Part 3 – FSM of the project
+
+The doc wants you to: 
+
+* List the states.
+* Draw the state transition diagram.
+
+This is about your **main controller FSM** (`ctrl_fsm`).
+
+### Step 1: Define your states
+
+You don’t need to show *every* tiny hardware state, only the **logical steps** users see.
+
+A reasonable state set for your matrix calculator:
+
+1. `S_RESET` – after reset / power-on, initialize.
+2. `S_MAIN_MENU` – show the main menu, wait for mode selection (from switches).
+3. `S_MODE_DECODE` – read SW, confirm with button, decide which function to go to.
+
+Then for each function:
+
+* **Matrix input & store**
+  4. `S_INPUT_WAIT_DIM` – wait user to input `m`, `n` via UART.
+  5. `S_INPUT_WAIT_DATA` – receive `m×n` elements, do range checks.
+  6. `S_INPUT_SAVE` – write matrix into `matrix_mem` with correct index.
+  7. `S_INPUT_DONE` – print confirmation, then go back to `S_MAIN_MENU`.
+
+* **Random generation**
+  8. `S_GEN_WAIT_SPEC` – wait for `m`, `n`, `count`.
+  9. `S_GEN_RUN` – control `rand_matrix_gen` to write matrices.
+  10. `S_GEN_DONE` – print summary, then back to `S_MAIN_MENU`.
+
+* **Display matrices**
+  11. `S_DISP_WAIT_QUERY` – user chooses which size / matrix to show (or “list all”).
+  12. `S_DISP_OUTPUT` – read from `matrix_mem` and send by UART.
+  13. `S_DISP_DONE` – go back to `S_MAIN_MENU`.
+
+* **Select operation & operands**
+  14. `S_OP_SELECT_TYPE` – read operation type from SW (T/A/B/C/J).
+  15. `S_OP_SHOW_STOCK` – show matrix inventory (m*n*x list).
+  16. `S_OP_OPERAND_SELECT` – user selects operand(s), or system picks randomly.
+  17. `S_OP_CHECK` – check dimension constraints; if OK → next; if not → error & countdown.
+
+* **Countdown & error handling**
+  18. `S_ERROR` – turn on error LED, start countdown timer.
+  19. `S_COUNTDOWN` – show countdown on 7-seg; wait until operands re-entered or timeout.
+  20. `S_TIMEOUT` – timeout, discard current input, go back to `S_MAIN_MENU` (or `S_OP_SELECT_TYPE`).
+
+* **Execute operations**
+  21. `S_EXECUTE_OP` – start `matrix_op` (or `conv2d`), wait for `done`.
+  22. `S_SHOW_RESULT` – print result matrix (and cycle count for convolution).
+  23. `S_BACK_TO_MENU` – final state to return to `S_MAIN_MENU`.
+
+You can merge some states if you want the diagram simpler (e.g. combine `S_INPUT_SAVE` + `S_INPUT_DONE` into one “finish input” state).
+
+### Step 2: Draw the state diagram
+
+Use circles / boxes for each state, arrows with conditions:
+
+* `S_RESET → S_MAIN_MENU` on reset done.
+* `S_MAIN_MENU → S_MODE_DECODE` when BTN0 pressed.
+* `S_MODE_DECODE → S_INPUT_WAIT_DIM` if mode = “matrix input”.
+* `S_MODE_DECODE → S_GEN_WAIT_SPEC` if mode = “random generation”.
+* `S_MODE_DECODE → S_DISP_WAIT_QUERY` if mode = “display”.
+* `S_MODE_DECODE → S_OP_SELECT_TYPE` if mode = “operation”.
+
+Example for operation flow:
+
+* `S_OP_SELECT_TYPE → S_OP_SHOW_STOCK` when BTN0 pressed.
+* `S_OP_SHOW_STOCK → S_OP_OPERAND_SELECT` after matrix list printed.
+* `S_OP_OPERAND_SELECT → S_OP_CHECK` when user confirms operands.
+* `S_OP_CHECK → S_EXECUTE_OP` if operands legal.
+* `S_OP_CHECK → S_ERROR` if operands illegal.
+* `S_ERROR → S_COUNTDOWN` (start timer).
+* `S_COUNTDOWN → S_OP_OPERAND_SELECT` if before timeout user re-enters full operands.
+* `S_COUNTDOWN → S_TIMEOUT` if timeout.
+* `S_TIMEOUT → S_MAIN_MENU`.
+
+For each arrow, label the **condition**, for example:
+
+* “BTN0 = 1”
+* “mode = 2'b01”
+* “operands legal”
+* “timeout = 1”
+
+Put this whole diagram as one big figure for Part 3.
+
+---
+
+## How you can proceed practically
+
+1. **Write Part 1**
+
+   * Decide exactly which switches/buttons/LEDs/7-seg digits/UART lines you use.
+   * Mark them on the board image.
+   * Write 1–2 sentences per device like the RPS example.
+
+2. **Write Part 2**
+
+   * Fix your module list (you can copy my suggested table and modify names/ports).
+   * Draw a block diagram in PPT / draw.io with top + submodules.
+   * Fill the module table.
+
+3. **Write Part 3**
+
+   * Decide on a clean list of ~10–15 states for your controller.
+   * Draw the state diagram with arrows and conditions.
+   * Under the diagram, write a short explanation (1–2 lines per state).
+
+If you’d like, you can tell me **which modules you have really written in Verilog so far**, and I can help you generate a **ready-to-paste module table + FSM description** directly in the format of this document.
+
+---
+
+---
+
+**中文回答**
+
+你现在要完成的这份 *Architecture Design Document*，其实就是三件事：
+1）说明你用了哪些输入/输出器件；
+2）说明你的电路是怎样分模块搭出来的；
+3）画出你的主控 FSM（包含状态列表和状态转移图）。
+
+下面我用“矩阵计算器”的实际需求，给你一个可以直接照着写的步骤。
+
+---
+
+## 总体思路
+
+1. **Part 1 – 输入/输出设备说明**
+
+   * 放一张开发板图片，把开关、按键、LED、数码管、UART 接口标出来。
+   * 用短句说明每个 I/O 在你的系统里的作用。
+
+2. **Part 2 – 工程结构说明**
+
+   * 画一张 **模块结构图**（顶层 + 子模块 + 连接关系）。
+   * 做一个 **模块说明表**：模块名、输入端口、输出端口、功能。
+   * 这一部分就是你的“系统结构设计”。
+
+3. **Part 3 – 状态机（FSM）**
+
+   * 列出主控制器的所有状态。
+   * 画一张 **状态转移图**，说明在什么条件下从哪个状态跳到哪个状态。
+
+按这个顺序写，就能完整填满这份 design 文档。
+
+---
+
+## Part 1 – 输入/输出设备
+
+文档要求你： 
+
+* 在开发板图片上标出输入输出器件的位置；
+* 对系统中使用到的每个 I/O 做文字说明。
+
+### 第一步：确定你真正用到的 I/O 列表
+
+根据矩阵计算器的项目要求，你大概会有：
+
+* **输入设备**
+
+  * **拨码开关（SW）**
+
+    * 用来选择模式/运算类型。
+    * 示例：
+
+      * `SW[2:0]`：选择系统模式
+
+        * 000：矩阵输入
+        * 001：随机生成矩阵
+        * 010：矩阵显示
+        * 011：矩阵运算
+        * 100：参数配置
+  * **按键（BTN）**
+
+    * 用来“确认/开始/复位”。
+    * 示例：
+
+      * `BTN0`：确认当前选择或开始运算
+      * `BTN1`：复位
+  * **UART 接收（UART_RX）**
+
+    * 从 PC 端输入：矩阵行列数、矩阵元素、生成数量、参数设置等。
+
+* **输出设备**
+
+  * **LED 灯**
+
+    * 至少一个做“错误指示灯”。
+
+      * `LED0`：1 表示输入/操作非法，0 表示正常。
+    * 也可以加一些 LED 调试或提示“已完成”。
+  * **数码管（7-seg）**
+
+    * 显示 **运算类型**（T/A/B/C/J）和 **倒计时数字**。
+    * 示例：
+
+      * 某几位 digits + 段选，用一个位置显示剩余秒数，另一个位置显示运算类型。
+  * **UART 发送（UART_TX）**
+
+    * 向 PC 输出：
+
+      * 目前存的矩阵列表
+      * 选中的操作数
+      * 运算结果
+      * 卷积结果及时钟周期数（如果你做卷积）
+
+### 第二步：在文档中写出来
+
+1. 插入一张 **开发板的图片**（可以用实验讲义或官方手册里的）。
+2. 用箭头/文本框，给图上的：
+
+   * SW 区域
+   * BTN 区域
+   * LED 区域
+   * 数码管区域
+   * UART 接口
+     标上编号或简短文字。
+3. 仿照示例写一段说明，例如：
+
+> **输入设备**
+>
+> * `SW[2:0]`：用于选择系统工作模式（矩阵输入/随机生成/显示/运算/参数配置）。
+> * `BTN0`：确认当前选择或开始执行当前操作。
+> * `BTN1`：系统复位键。
+> * `UART_RX`：接收来自 PC 的矩阵维度、矩阵元素和系统配置参数。
+
+> **输出设备**
+>
+> * `LED0`：错误指示灯（点亮表示当前输入或操作非法）。
+> * `7-segment`：显示当前运算类型和倒计时计数值。
+> * `UART_TX`：在串口终端中显示矩阵列表、操作数及运算结果。
+
+这样的写法和文档里“石头剪刀布”的例子风格是一致的，只是内容换成你的矩阵计算器。
+
+---
+
+## Part 2 – 工程结构描述
+
+文档要求你： 
+
+* 画出 **电路结构图**：
+
+  * 顶层和子模块的关系、输入输出端口、模块之间连接；
+  * **不能**直接用 Vivado 自动生成的图。
+* 再用一个表说明每个模块的功能和端口。
+
+### 第一步：确定你的模块划分
+
+对矩阵计算器，一个很清晰的设计是：
+
+1. **顶层模块** `matrix_calc_top`
+
+   * 连接开发板 I/O（SW, BTN, LED, 数码管, UART）。
+   * 例化所有子模块，负责整体连线。
+
+2. **串口相关模块**
+
+   * `uart_rx` – 串口接收，转为 8 位数据。
+   * `uart_tx` – 串口发送，把字节发给 PC。
+
+3. **命令解析 + 文本格式化**
+
+   * `uart_cmd_parser` – 把 UART 输入解析成模式、矩阵规格、元素值、配置命令等。
+   * `uart_display` – 把内部数据（矩阵、状态等）转成 ASCII 文本给 `uart_tx`。
+
+4. **矩阵存储管理**
+
+   * `matrix_mem` – RAM/寄存器阵列，按（m, n, index）存矩阵；负责超出数量时覆盖旧矩阵。
+
+5. **随机数 & 随机矩阵生成**
+
+   * `rng` – 基于 LFSR 的伪随机数发生器。
+   * `rand_matrix_gen` – 调用 `rng` 填充矩阵元素，再写入 `matrix_mem`。
+
+6. **矩阵运算单元（ALU）**
+
+   * `matrix_op` – 里面实现：
+
+     * 转置
+     * 加法
+     * 数乘
+     * 矩阵乘法
+   * 你也可以细分成 `transpose_unit`、`add_unit` 等。
+
+7. **卷积模块**（如果你打算实现）
+
+   * `conv2d` – 读 ROM 图像、接收 3×3 卷积核，输出 8×10 的结果 + 计数时钟周期数。
+
+8. **主控制状态机**
+
+   * `ctrl_fsm` – 负责菜单切换、输入流程、操作数选择、倒计时管理、触发运算等。
+
+9. **定时/倒计时模块**
+
+   * `countdown_timer` – 提供 1Hz tick 和倒计时数值，以及“超时”标志。
+
+10. **显示驱动**
+
+    * `seg_driver` – 把运算类型与倒计时数转换成数码管段码。
+    * `led_driver` – 用 error_flag 驱动 LED。
+
+你可以根据自己实际的代码简化或合并，只要逻辑清楚就好。
+
+### 第二步：画电路结构图
+
+在一页上，画一个大框：**`matrix_calc_top`**
+
+* 左边连外部输入：
+
+  * `SW`、`BTN`、`UART_RX`
+* 右边连外部输出：
+
+  * `LED`、`7SEG`、`UART_TX`
+
+在大框内部画出：
+
+* 中间放 `ctrl_fsm`（主控制器）。
+* 周围放：
+
+  * `uart_rx` + `uart_cmd_parser`
+  * `uart_tx` + `uart_display`
+  * `matrix_mem`
+  * `rand_matrix_gen`
+  * `matrix_op`
+  * `conv2d`（可选）
+  * `countdown_timer`
+  * `seg_driver` / `led_driver`
+
+用箭头相连，并尽量在箭头旁写简单的信号含义，例如：
+
+* `ctrl_fsm → matrix_op`：`op_type, start, addrA, addrB`
+* `matrix_op → ctrl_fsm`：`op_done`
+* `countdown_timer → ctrl_fsm`：`timeout_flag`
+
+这样一张图，就是你 Part 2 要求的结构图。
+
+### 第三步：写模块说明表
+
+按示例的表格形式写，比如：
+
+| 模块名               | 输入端口                                              | 输出端口                                               | 功能说明                                |
+| ----------------- | ------------------------------------------------- | -------------------------------------------------- | ----------------------------------- |
+| `matrix_calc_top` | `SW`, `BTN`, `UART_RX`                            | `LED`, `SEG_AN`, `SEG_SEG`, `UART_TX`              | 顶层模块，连接开发板 I/O，例化并连接所有子模块。          |
+| `ctrl_fsm`        | 模式选择、`uart_cmd_parser` 的标志、`timer_done`、`op_done` | 控制信号到 `matrix_mem`、`matrix_op`、`rand_matrix_gen` 等 | 主控制状态机：负责菜单、输入流程、操作数选择、倒计时与开始/停止运算。 |
+| `uart_rx`         | `clk`, `rx`                                       | 接收字节、数据有效标志                                        | 串口接收模块，将串行数据转为 8 位并给解析模块。           |
+| `uart_tx`         | `clk`, 待发送字节、发送使能                                 | `tx`, busy                                         | 串口发送模块，将 ASCII 字符发送给 PC。            |
+| `uart_cmd_parser` | 接收字节和有效标志                                         | 模式、矩阵行列数、元素值、配置指令等信号                               | 解析串口输入命令与数字。                        |
+| `uart_display`    | 矩阵数据、状态信息                                         | 字符流输出给 `uart_tx`                                   | 将矩阵和提示信息格式化为可读文本。                   |
+| `matrix_mem`      | 写地址、写数据、写使能、读地址                                   | 读数据                                                | 存储所有矩阵，支持按编号读写并实现覆盖策略。              |
+| `rand_matrix_gen` | 开始信号、矩阵规格、`rng` 输出                                | 写入 `matrix_mem` 的请求及 done 标志                       | 根据给定规格生成随机矩阵并存入存储。                  |
+| `matrix_op`       | 运算类型、操作数地址、来自 `ctrl_fsm` 的控制                      | 写结果矩阵的数据/地址、`op_done`                              | 完成转置、加法、数乘和矩阵乘法。                    |
+| `conv2d`（选做）      | 3×3 卷积核、开始信号                                      | 输出矩阵写入请求、完成标志、`cycle_count`                        | 对 ROM 图像执行 2D 卷积，并统计时钟周期。           |
+| `countdown_timer` | 时钟、开始信号、配置好的倒计时初值                                 | 当前计数值、超时标志                                         | 产生秒级倒计时和超时信号。                       |
+| `seg_driver`      | 运算类型编码、当前倒计时                                      | `SEG_AN`, `SEG_SEG`                                | 驱动数码管显示运算类型和剩余时间。                   |
+| `led_driver`      | 错误标志                                              | `LED`                                              | 驱动 LED 显示系统错误状态。                    |
+
+根据你实际的模块名和端口，把表格稍微改一下，就可以直接贴进文档。
+
+---
+
+## Part 3 – 工程 FSM
+
+文档要你： 
+
+* 列出项目中的状态；
+* 画状态转移图。
+
+这里说的就是你的 **主控 FSM**（比如 `ctrl_fsm`）。
+
+### 第一步：设计状态列表
+
+不需要把所有时钟级别的小状态都列出来，只要 **用户可感知的步骤**。一个比较完整又不太复杂的状态集合：
+
+1. `S_RESET` – 上电或复位后，系统初始化。
+2. `S_MAIN_MENU` – 显示主菜单，等待模式选择（从 SW 读）。
+3. `S_MODE_DECODE` – 按键确认后，根据 SW 决定跳到哪种功能。
+
+**矩阵输入功能：**
+
+4. `S_INPUT_WAIT_DIM` – 等待 UART 输入矩阵行数 m、列数 n。
+5. `S_INPUT_WAIT_DATA` – 接收 m×n 个元素，做范围检查和数量处理。
+6. `S_INPUT_SAVE` – 把矩阵写入 `matrix_mem`。
+7. `S_INPUT_DONE` – 串口输出成功提示，返回 `S_MAIN_MENU`。
+
+**随机生成：**
+
+8. `S_GEN_WAIT_SPEC` – 等待用户输入 m、n 和生成数量。
+9. `S_GEN_RUN` – 控制 `rand_matrix_gen` 生成并存储矩阵。
+10. `S_GEN_DONE` – 输出生成结果信息，回到 `S_MAIN_MENU`。
+
+**矩阵显示：**
+
+11. `S_DISP_WAIT_QUERY` – 用户通过 UART 选择要显示哪个规格/编号的矩阵。
+12. `S_DISP_OUTPUT` – 逐行从 `matrix_mem` 读出并通过 UART 输出。
+13. `S_DISP_DONE` – 回到 `S_MAIN_MENU`。
+
+**矩阵运算相关：**
+
+14. `S_OP_SELECT_TYPE` – 从 SW 读取运算类型（T/A/B/C/J），按键确认。
+15. `S_OP_SHOW_STOCK` – 串口输出当前矩阵库存信息（m*n*x 列表）。
+16. `S_OP_OPERAND_SELECT` – 用户输入操作数编号，或系统随机选择操作数。
+17. `S_OP_CHECK` – 检查操作数维度是否符合运算要求（加法同型、乘法内维相等等）。
+
+**错误与倒计时：**
+
+18. `S_ERROR` – 点亮错误 LED，启动倒计时模块。
+19. `S_COUNTDOWN` – 数码管显示倒计时，等待用户重新输入操作数。
+20. `S_TIMEOUT` – 倒计时结束仍未成功输入 → 丢弃本次输入，回到菜单或重新选择运算。
+
+**执行运算：**
+
+21. `S_EXECUTE_OP` – 根据类型启动 `matrix_op` 或 `conv2d`，等待完成。
+22. `S_SHOW_RESULT` – 将结果矩阵（以及卷积的时钟周期数）通过 UART 输出。
+23. `S_BACK_TO_MENU` – 收尾状态，返回 `S_MAIN_MENU`。
+
+你可以根据代码情况合并某些状态，比如把 `S_INPUT_SAVE` 和 `S_INPUT_DONE` 合并成一个“输入完成”状态。
+
+### 第二步：画状态转移图
+
+画一张图，每个状态一个圈/矩形，用箭头连接，箭头上标条件：
+
+* `S_RESET → S_MAIN_MENU`：系统上电或复位完成。
+* `S_MAIN_MENU → S_MODE_DECODE`：按下确认键 `BTN0`。
+* `S_MODE_DECODE → S_INPUT_WAIT_DIM`：模式选择为“矩阵输入”。
+* `S_MODE_DECODE → S_GEN_WAIT_SPEC`：模式为“随机生成”。
+* `S_MODE_DECODE → S_DISP_WAIT_QUERY`：模式为“矩阵显示”。
+* `S_MODE_DECODE → S_OP_SELECT_TYPE`：模式为“矩阵运算”。
+
+例如运算流程的部分：
+
+* `S_OP_SELECT_TYPE → S_OP_SHOW_STOCK`：按键确认运算类型。
+* `S_OP_SHOW_STOCK → S_OP_OPERAND_SELECT`：库存列表输出完毕。
+* `S_OP_OPERAND_SELECT → S_OP_CHECK`：用户（或系统）选定操作数并确认。
+* `S_OP_CHECK → S_EXECUTE_OP`：操作数合法。
+* `S_OP_CHECK → S_ERROR`：操作数非法。
+* `S_ERROR → S_COUNTDOWN`：启动倒计时。
+* `S_COUNTDOWN → S_OP_OPERAND_SELECT`：倒计时没结束前，用户重新正确输入操作数。
+* `S_COUNTDOWN → S_TIMEOUT`：倒计时结束仍未成功输入。
+* `S_TIMEOUT → S_MAIN_MENU`：回到主菜单。
+
+画完图之后，在图下写几行文字简单解释每个状态的作用即可。
+
+---
+
+## 实际动手建议
+
+你可以按这个顺序来写文档：
+
+1. **先写 Part 1**
+
+   * 决定你确实要用哪些 SW/BTN/LED/数码管/UART。
+   * 画/标开发板图。
+   * 写“输入设备”“输出设备”的描述段落。
+
+2. **再写 Part 2**
+
+   * 确认你的 Verilog 工程中有哪些模块。
+   * 画模块结构图（顶层 + 子模块）。
+   * 用表格写清每个模块的端口和功能。
+
+3. **最后写 Part 3**
+
+   * 用上面给的状态列表，稍微删减成你觉得合适的一套。
+   * 画状态转移图。
+   * 用文字对状态和转移条件做简短说明。
+
+如果你愿意，可以把你目前的 **模块名字 + 顶层端口列表** 发给我，我可以帮你直接生成一份 **可直接粘贴到设计文档里的 Part 2 模块表格和 Part 3 状态说明**。这样你只需要再去画两张图就基本完成整份 design 文档了。
