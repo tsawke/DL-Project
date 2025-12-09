@@ -1,0 +1,20 @@
+0.7
+2020.2
+Nov  8 2024
+22:36:57
+G:/DL-Project/rtl/conv2d.v,1765264518,verilog,,G:/DL-Project/rtl/countdown_timer.v,,conv2d,,,,,,,,
+G:/DL-Project/rtl/countdown_timer.v,1765261866,verilog,,G:/DL-Project/rtl/ctrl_fsm.v,,countdown_timer,,,,,,,,
+G:/DL-Project/rtl/ctrl_fsm.v,1765272670,verilog,,G:/DL-Project/rtl/led_driver.v,,ctrl_fsm,,,,,,,,
+G:/DL-Project/rtl/led_driver.v,1765261861,verilog,,G:/DL-Project/rtl/matrix_calc_top.v,,led_driver,,,,,,,,
+G:/DL-Project/rtl/matrix_calc_top.v,1765272428,verilog,,G:/DL-Project/rtl/matrix_mem.v,,matrix_calc_top,,,,,,,,
+G:/DL-Project/rtl/matrix_mem.v,1765261750,verilog,,G:/DL-Project/rtl/matrix_op.v,,matrix_mem,,,,,,,,
+G:/DL-Project/rtl/matrix_op.v,1765265158,verilog,,G:/DL-Project/rtl/rand_matrix_gen.v,,matrix_op,,,,,,,,
+G:/DL-Project/rtl/rand_matrix_gen.v,1765261774,verilog,,G:/DL-Project/rtl/rng.v,,rand_matrix_gen,,,,,,,,
+G:/DL-Project/rtl/rng.v,1765261772,verilog,,G:/DL-Project/rtl/seg_driver.v,,rng,,,,,,,,
+G:/DL-Project/rtl/seg_driver.v,1765272639,verilog,,G:/DL-Project/rtl/uart_cmd_parser.v,,seg_driver,,,,,,,,
+G:/DL-Project/rtl/uart_cmd_parser.v,1765261728,verilog,,G:/DL-Project/rtl/uart_display.v,,uart_cmd_parser,,,,,,,,
+G:/DL-Project/rtl/uart_display.v,1765261716,verilog,,G:/DL-Project/rtl/uart_rx.v,,uart_display,,,,,,,,
+G:/DL-Project/rtl/uart_rx.v,1765264912,verilog,,G:/DL-Project/rtl/uart_tx.v,,uart_rx,,,,,,,,
+G:/DL-Project/rtl/uart_tx.v,1765261617,verilog,,G:/DL-Project/tb/tb_matrix_calc_top.v,,uart_tx,,,,,,,,
+G:/DL-Project/tb/tb_matrix_calc_top.v,1765262001,verilog,,,,tb_matrix_calc_top,,,,,,,,
+G:/DL-Project/vivado_sim_setup/sim_main_proj.sim/sim_1/behav/xsim/glbl.v,1724786425,verilog,,,,glbl,,,,,,,,
