@@ -1,319 +1,347 @@
 module ctrl_fsm (
-    input wire clk,
-    input wire rst_n,
-    
-    // User Inputs
-    input wire [7:0] sw,    // SW[2:0] = Mode
-    input wire btn_confirm, // BTN0
-    input wire btn_reset,   // BTN1 (handled externally as rst_n usually, or here)
-    
-    // UART Parser Interface
-    input wire [31:0] parsed_val,
-    input wire val_valid,
-    input wire is_neg,
-    input wire cmd_nl,
-    
-    // UART Display Interface
-    output reg start_print,
-    output reg [3:0] print_type,    // 1:Dec, 2:Sig, 3:NL, 4:Sp
-    output reg [31:0] print_val,
-    input wire print_done,
-    
-    // Matrix Memory Interface
-    output reg mem_global_we,    // Forwarded to Mux
-    output reg [6:0] mem_addr,   // Forwarded to Mux
-    output reg [7:0] mem_wdata,  // Forwarded to Mux
-    input wire [7:0] mem_rdata,
-    
-    // Matrix Ops Interface
-    output reg op_start,
-    output reg [2:0] op_mode, // 0:T, 1:A, 2:S, 3:M
-    input wire op_done,
-    
-    // Op Params
-    output reg [2:0] op_m,
-    output reg [2:0] op_n,
-    output reg [2:0] op_p,
-    output reg [7:0] op_scalar,
-    // Addr bases
-    output reg [6:0] addr_a,
-    output reg [6:0] addr_b,
-    output reg [6:0] addr_c,
-    
-    // Random Gen Interface
-    output reg rng_start,
-    output reg [2:0] rng_rows,
-    output reg [2:0] rng_cols,
-    output reg [1:0] rng_cnt,
-    input wire rng_done,
-    
-    // Timer
-    output reg timer_start,
-    input wire timer_timeout,
-    
-    // Status
-    output reg error_flag,
-    output reg [3:0] seg_op_char, // 1:T, 2:A, 3:b, 4:C, 5:J
-    output reg op_running
+    input  wire              clk,
+    input  wire              rst_n,
+
+    input  wire [7:0]        sw,
+    input  wire              btn_confirm,
+    input  wire              btn_reset,
+
+    input  wire [31:0]       parsed_val,
+    input  wire              val_valid,
+    input  wire              is_neg,
+    input  wire              cmd_nl,
+
+    output reg               start_print,
+    output reg  [3:0]        print_type,
+    output reg  [31:0]       print_val,
+    input  wire              print_done,
+
+    output reg               mem_global_we,
+    output reg  [9:0]        mem_addr,
+    output reg  signed [11:0] mem_wdata,
+    input  wire signed [11:0] mem_rdata,
+
+    output reg               op_start,
+    output reg  [2:0]        op_mode,
+    input  wire              op_done,
+
+    output reg  [2:0]        op_m,
+    output reg  [2:0]        op_n,
+    output reg  [2:0]        op_p,
+    output reg  signed [11:0] op_scalar,
+
+    output reg  [9:0]        addr_a,
+    output reg  [9:0]        addr_b,
+    output reg  [9:0]        addr_c,
+
+    output reg               rng_start,
+    output reg  [2:0]        rng_rows,
+    output reg  [2:0]        rng_cols,
+    output reg  [1:0]        rng_cnt,
+    input  wire              rng_done,
+
+    output reg               timer_start,
+    input  wire              timer_timeout,
+
+    output reg               error_flag,
+    output reg  [3:0]        seg_op_char,
+    output reg               op_running
 );
 
-    // States
-    localparam S_RESET = 0, S_MAIN_MENU = 1, S_MODE_DECODE = 2;
-    
-    // Operation Codes (Must match matrix_op.v)
-    localparam OP_TRANSPOSE = 3'd0;
-    localparam OP_ADD       = 3'd1;
-    localparam OP_SCALAR    = 3'd2;
-    localparam OP_MATMULT   = 3'd3;
+    localparam S_RESET            = 5'd0;
+    localparam S_MAIN_MENU        = 5'd1;
+    localparam S_MODE_DECODE      = 5'd2;
 
-    // Input
-    localparam S_IN_WAIT_DIM = 3, S_IN_WAIT_DATA = 4, S_IN_SAVE = 5, S_IN_DONE = 6;
-    // Gen
-    localparam S_GEN_WAIT_SPEC = 7, S_GEN_RUN = 8, S_GEN_DONE = 9;
-    // Display
-    localparam S_DISP_WAIT_QUERY = 10, S_DISP_OUTPUT = 11, S_DISP_DONE = 12;
-    // Ops
-    localparam S_OP_SELECT_TYPE = 13, S_OP_SHOW_STOCK = 14, S_OP_OPERAND_SELECT = 15, S_OP_CHECK = 16;
-    localparam S_ERROR = 17, S_COUNTDOWN = 18, S_TIMEOUT = 19;
-    localparam S_EXECUTE_OP = 20, S_SHOW_RESULT = 21, S_BACK_TO_MENU = 22;
-    // Config (Basic)
-    localparam S_CFG_WAIT = 23, S_CFG_APPLY = 24, S_CFG_DONE = 25;
+    localparam S_IN_WAIT_DIM      = 5'd3;
+    localparam S_IN_WAIT_DATA     = 5'd4;
+    localparam S_IN_SAVE          = 5'd5;
+    localparam S_IN_DONE          = 5'd6;
+
+    localparam S_GEN_WAIT_SPEC    = 5'd7;
+    localparam S_GEN_RUN          = 5'd8;
+    localparam S_GEN_DONE         = 5'd9;
+
+    localparam S_DISP_WAIT_QUERY  = 5'd10;
+    localparam S_DISP_OUTPUT      = 5'd11;
+    localparam S_DISP_DONE        = 5'd12;
+
+    localparam S_OP_SELECT_TYPE   = 5'd13;
+    localparam S_OP_SHOW_STOCK    = 5'd14;
+    localparam S_OP_OPERAND_SELECT= 5'd15;
+    localparam S_OP_CHECK         = 5'd16;
+    localparam S_ERROR            = 5'd17;
+    localparam S_COUNTDOWN        = 5'd18;
+    localparam S_TIMEOUT          = 5'd19;
+    localparam S_EXECUTE_OP       = 5'd20;
+    localparam S_SHOW_RESULT      = 5'd21;
+    localparam S_BACK_TO_MENU     = 5'd22;
+    localparam S_CFG_WAIT         = 5'd23;
+    localparam S_CFG_APPLY        = 5'd24;
+    localparam S_CFG_DONE         = 5'd25;
+
+    localparam OP_TRANSPOSE       = 3'd0;
+    localparam OP_ADD             = 3'd1;
+    localparam OP_SCALAR          = 3'd2;
+    localparam OP_MATMULT         = 3'd3;
+
+    localparam [9:0] SLOT0_BASE   = 10'd0;
+    localparam [9:0] SLOT1_BASE   = 10'd32;
+    localparam [9:0] SLOT2_BASE   = 10'd64;
 
     reg [4:0] state;
     reg [2:0] mode_sel;
-    
-    // Parsing/Storage State Registers
-    reg [2:0] dim_m, dim_n;
-    reg [7:0] elements [0:24]; // Temp storage for one matrix (5x5)
+
+    reg [2:0] dim_m;
+    reg [2:0] dim_n;
+    reg signed [11:0] elements [0:24];
     reg [4:0] elem_count;
-    reg [5:0] total_input_count; // check 25 limit
-    
-    // Mat Storage Management
-    // Simple slot allocation:
-    // Slot 0: User/Gen A. Slot 1: User/Gen B. Slot 2: Result.
-    // Address Map: 0: 0-24. 1: 32-56. 2: 64-88.
-    
-    reg [1:0] current_slot; 
-    
-    // Integers for loops
+
+    reg [1:0] current_slot;
+    reg [1:0] gen_param_idx;
+
     integer i;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            state <= S_RESET;
-            error_flag <= 0;
-            op_running <= 0;
-            current_slot <= 0;
-            seg_op_char <= 0;
-            // Outputs reset
-            start_print <= 0;
-            mem_global_we <= 0;
-            op_start <= 0;
-            rng_start <= 0;
-            timer_start <= 0;
+            state        <= S_RESET;
+            error_flag   <= 1'b0;
+            op_running   <= 1'b0;
+            current_slot <= 2'd0;
+            seg_op_char  <= 4'd0;
+            start_print  <= 1'b0;
+            mem_global_we<= 1'b0;
+            op_start     <= 1'b0;
+            rng_start    <= 1'b0;
+            timer_start  <= 1'b0;
+            dim_m        <= 3'd0;
+            dim_n        <= 3'd0;
+            elem_count   <= 5'd0;
+            rng_rows     <= 3'd0;
+            rng_cols     <= 3'd0;
+            rng_cnt      <= 2'd0;
+            op_m         <= 3'd0;
+            op_n         <= 3'd0;
+            op_p         <= 3'd0;
+            op_scalar    <= 12'sd0;
+            addr_a       <= SLOT0_BASE;
+            addr_b       <= SLOT1_BASE;
+            addr_c       <= SLOT2_BASE;
+            gen_param_idx<= 2'd0;
         end else begin
-            // Default pulse clear
-            start_print <= 0;
-            op_start <= 0;
-            rng_start <= 0;
-            timer_start <= 0;
-            mem_global_we <= 0;
-            
+            start_print   <= 1'b0;
+            op_start      <= 1'b0;
+            rng_start     <= 1'b0;
+            timer_start   <= 1'b0;
+            mem_global_we <= 1'b0;
+
             case (state)
                 S_RESET: begin
-                    state <= S_MAIN_MENU;
-                    current_slot <= 0;
+                    state        <= S_MAIN_MENU;
+                    current_slot <= 2'd0;
+                    dim_m        <= 3'd0;
+                    dim_n        <= 3'd0;
+                    elem_count   <= 5'd0;
                 end
-                
+
                 S_MAIN_MENU: begin
                     if (btn_confirm) begin
                         mode_sel <= sw[2:0];
-                        state <= S_MODE_DECODE;
+                        state    <= S_MODE_DECODE;
                     end
                 end
-                
+
                 S_MODE_DECODE: begin
                     case (mode_sel)
-                        3'd0: state <= S_IN_WAIT_DIM;
-                        3'd1: state <= S_GEN_WAIT_SPEC;
-                        3'd2: state <= S_DISP_WAIT_QUERY; // Display all assumption
+                        3'd0: begin
+                            dim_m      <= 3'd0;
+                            dim_n      <= 3'd0;
+                            elem_count <= 5'd0;
+                            state      <= S_IN_WAIT_DIM;
+                        end
+                        3'd1: begin
+                            gen_param_idx <= 2'd0;
+                            state         <= S_GEN_WAIT_SPEC;
+                        end
+                        3'd2: state <= S_DISP_WAIT_QUERY;
                         3'd3: state <= S_OP_SELECT_TYPE;
                         default: state <= S_MAIN_MENU;
                     endcase
                 end
-                
-                // --- MATRIX INPUT ---
+
                 S_IN_WAIT_DIM: begin
-                    // Expect: M N (via UART)
-                    // Simplified: Wait for 2 numbers.
                     if (val_valid) begin
-                         if (dim_m == 0) dim_m <= parsed_val[2:0]; // First num
-                         else begin // Second num
-                             dim_n <= parsed_val[2:0];
-                             elem_count <= 0;
-                             state <= S_IN_WAIT_DATA; 
-                         end
+                        if (dim_m == 3'd0) begin
+                            dim_m <= parsed_val[2:0];
+                        end else begin
+                            dim_n      <= parsed_val[2:0];
+                            elem_count <= 5'd0;
+                            state      <= S_IN_WAIT_DATA;
+                        end
                     end
-                    // Needs 'dim_m' init reset logic upon entry.
-                    // Doing minimal ver.
                 end
-                
+
                 S_IN_WAIT_DATA: begin
                     if (val_valid) begin
-                        if (elem_count < 25) begin
-                             elements[elem_count] <= parsed_val[7:0];
-                             elem_count <= elem_count + 1;
+                        if (elem_count < 5'd25) begin
+                            elements[elem_count] <= parsed_val[11:0];
+                            elem_count           <= elem_count + 5'd1;
                         end
-                        // If got enough? User inputs until ?
-                        // Spec says: M, N, then elements...
-                        // We check validity later or break on newline?
-                        // Let's assume we wait for M*N exact inputs.
                     end
-                    
-                    if (elem_count == dim_m * dim_n) begin
-                         state <= S_IN_SAVE;
-                    end
+                    if (elem_count == dim_m * dim_n && dim_m != 3'd0 && dim_n != 3'd0)
+                        state <= S_IN_SAVE;
                 end
-                
+
                 S_IN_SAVE: begin
-                    // Write elements to memory Slot 0 (Overwrite)
-                    // Loop write? Need a counter state or unroll?
-                    // FSM usually 1 write per cycle.
-                    // Let's use `elem_count` as index, decrement it.
                     if (elem_count > 0) begin
-                        mem_addr <= (current_slot * 32) + (elem_count - 1);
-                        mem_wdata <= elements[elem_count - 1];
-                        mem_global_we <= 1;
-                        elem_count <= elem_count - 1;
+                        mem_addr      <= ({current_slot,5'd0}) + (elem_count - 5'd1);
+                        mem_wdata     <= elements[elem_count - 5'd1];
+                        mem_global_we <= 1'b1;
+                        elem_count    <= elem_count - 5'd1;
                     end else begin
+                        if (current_slot == 2'd0)
+                            current_slot <= 2'd1;
                         state <= S_IN_DONE;
                     end
                 end
-                
+
                 S_IN_DONE: begin
                     state <= S_MAIN_MENU;
                 end
 
-                // --- GENERATION ---
                 S_GEN_WAIT_SPEC: begin
-                    // 1 3 2 implies 1x3, 2 matrices.
-                    // If parser gives nums...
                     if (val_valid) begin
-                        rng_rows <= parsed_val[2:0]; 
-                        // Just stubs for logic flow...
-                        rng_cols <= 3; // Hardcoded for demo/stub
-                        rng_cnt <= 1;
-                        state <= S_GEN_RUN;
+                        case (gen_param_idx)
+                            2'd0: begin
+                                rng_rows      <= parsed_val[2:0];
+                                gen_param_idx <= 2'd1;
+                            end
+                            2'd1: begin
+                                rng_cols      <= parsed_val[2:0];
+                                gen_param_idx <= 2'd2;
+                            end
+                            2'd2: begin
+                                rng_cnt       <= parsed_val[1:0];
+                                gen_param_idx <= 2'd0;
+                                state         <= S_GEN_RUN;
+                            end
+                        endcase
                     end
                 end
-                
+
                 S_GEN_RUN: begin
-                    rng_start <= 1;
-                    if (rng_done) state <= S_GEN_DONE; // Pulse handshaking needed?
-                    // rng_start is a pulse.
-                    // Wait for done.
-                    // logic flaw: rng_start needs to be 1 cycle.
+                    rng_start <= 1'b1;
+                    if (rng_done)
+                        state <= S_GEN_DONE;
                 end
-                
-                // ... (Truncating for token limits, I will implement essential OP flow)
-                
-                // --- OPERATIONS ---
+
+                S_GEN_DONE: begin
+                    state <= S_MAIN_MENU;
+                end
+
+                S_DISP_WAIT_QUERY: begin
+                    state <= S_DISP_OUTPUT;
+                end
+
+                S_DISP_OUTPUT: begin
+                    state <= S_DISP_DONE;
+                end
+
+                S_DISP_DONE: begin
+                    state <= S_MAIN_MENU;
+                end
+
                 S_OP_SELECT_TYPE: begin
-                    // Read SW[2:0] to determine op type? Or use op_mode set by flow.
-                    // Spec says: "Choose operation type. Read SW."
-                    // But we used SW for top-mode. SW[7:3]? Or re-use SW[2:0]?
-                    // Assuming re-use SW[2:0] in this mode.
                     case (sw[2:0])
-                        3'd0: begin op_mode <= OP_TRANSPOSE; seg_op_char <= 1; end // t
-                        3'd1: begin op_mode <= OP_ADD;       seg_op_char <= 2; end // A
-                        3'd2: begin op_mode <= OP_SCALAR;    seg_op_char <= 3; end // b
-                        3'd3: begin op_mode <= OP_MATMULT;   seg_op_char <= 4; end // C
-                        3'd4: begin op_mode <= 3'd4;         seg_op_char <= 5; end // J (Conv)
-                        default: begin op_mode <= OP_ADD;    seg_op_char <= 0; end
+                        3'd0: begin op_mode <= OP_TRANSPOSE; seg_op_char <= 4'd1; end
+                        3'd1: begin op_mode <= OP_ADD;       seg_op_char <= 4'd2; end
+                        3'd2: begin op_mode <= OP_SCALAR;    seg_op_char <= 4'd3; end
+                        3'd3: begin op_mode <= OP_MATMULT;   seg_op_char <= 4'd4; end
+                        3'd4: begin op_mode <= 3'd4;         seg_op_char <= 4'd5; end
+                        default: begin op_mode <= OP_ADD;    seg_op_char <= 4'd0; end
                     endcase
-                    
-                    if (btn_confirm) begin
-                         state <= S_OP_SHOW_STOCK;
-                    end
+                    if (btn_confirm)
+                        state <= S_OP_SHOW_STOCK;
                 end
-                
+
                 S_OP_SHOW_STOCK: begin
-                    // In real sys: UART prints current matrix list.
-                    // Then auto-transition.
                     state <= S_OP_OPERAND_SELECT;
                 end
-                
+
                 S_OP_OPERAND_SELECT: begin
-                    // Wait for UART input of operand indices?
-                    // Simplified: Wait for 2 numbers (or 1 for Trans/Scalar)
-                    // If Transpose/Scalar/Conv: Need 1 matrix index.
-                    // If Add/Mult: Need 2 matrix indices.
-                    
                     if (val_valid) begin
-                        // Just stubs for now. 
-                        // Assume stored A is implicitly Slot 0, stored B is Slot 1.
-                        // And user just approves.
-                        // Ideally: Parse "0 1" -> addr_a base = slot0, addr_b base = slot1
+                        if (op_mode == OP_SCALAR)
+                            op_scalar <= parsed_val[11:0];
                         state <= S_OP_CHECK;
                     end
-                    // Or if Button pressed to skip (Using default slots)
-                    if (btn_confirm) state <= S_OP_CHECK;
+                    if (btn_confirm)
+                        state <= S_OP_CHECK;
                 end
-                
+
                 S_OP_CHECK: begin
-                    // dimension check logic
-                    // If Add: m_dim must match n_dim? No, A_dim == B_dim.
-                    // Check dim registers (we need to store them in Mem or separate regs)
-                    // Simplify: Assume Valid.
-                    // If error -> state <= S_ERROR;
-                    state <= S_EXECUTE_OP;
+                    op_m <= dim_m;
+                    op_n <= dim_n;
+                    op_p <= dim_n;
+                    addr_a <= SLOT0_BASE;
+                    addr_b <= SLOT1_BASE;
+                    addr_c <= SLOT2_BASE;
+                    state  <= S_EXECUTE_OP;
                 end
-                
+
                 S_EXECUTE_OP: begin
-                     op_start <= 1;
-                     op_running <= 1;
-                     if (op_done) begin
-                         op_running <= 0;
-                         state <= S_SHOW_RESULT;
-                     end
+                    op_start   <= 1'b1;
+                    op_running <= 1'b1;
+                    if (op_done) begin
+                        op_running <= 1'b0;
+                        state      <= S_SHOW_RESULT;
+                    end
                 end
-                
+
                 S_SHOW_RESULT: begin
-                    // Trigger UART dump of result slot (Slot 2)
-                    state <= S_BACK_TO_MENU; // Skip for now
+                    state <= S_BACK_TO_MENU;
                 end
-                
+
                 S_BACK_TO_MENU: begin
                     state <= S_MAIN_MENU;
                 end
-                
-                // --- ERROR HANDLING ---
+
                 S_ERROR: begin
-                    error_flag <= 1;
-                    timer_start <= 1; // Load timer
-                    state <= S_COUNTDOWN;
+                    error_flag  <= 1'b1;
+                    timer_start <= 1'b1;
+                    state       <= S_COUNTDOWN;
                 end
-                
+
                 S_COUNTDOWN: begin
-                    timer_start <= 0;
-                    // Wait for timeout or fix
-                    if (timer_timeout) state <= S_TIMEOUT;
-                    if (btn_confirm) begin // Retry
-                        error_flag <= 0;
-                        state <= S_MAIN_MENU; 
+                    if (timer_timeout) begin
+                        error_flag <= 1'b0;
+                        state      <= S_TIMEOUT;
+                    end
+                    if (btn_confirm) begin
+                        error_flag <= 1'b0;
+                        state      <= S_MAIN_MENU;
                     end
                 end
-                
+
                 S_TIMEOUT: begin
-                    error_flag <= 0;
+                    state <= S_MAIN_MENU;
+                end
+
+                S_CFG_WAIT: begin
+                    state <= S_CFG_DONE;
+                end
+
+                S_CFG_APPLY: begin
+                    state <= S_CFG_DONE;
+                end
+
+                S_CFG_DONE: begin
                     state <= S_MAIN_MENU;
                 end
 
                 default: state <= S_MAIN_MENU;
             endcase
-            
-            // Logic fixes
-            if (state == S_GEN_RUN && rng_start) rng_start <= 0; 
+
+            if (state == S_GEN_RUN && rng_start)
+                rng_start <= 1'b0;
         end
     end
 
