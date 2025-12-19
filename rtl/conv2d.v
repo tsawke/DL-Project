@@ -1,208 +1,197 @@
-`timescale 1ns/1ps
-
-module conv2d #(
-    parameter IMG_H  = 10,
-    parameter IMG_W  = 12,
-    parameter K      = 3,
-    parameter DATA_W = 8,
-    parameter SUM_W  = 16
-)(
-    input  wire                   clk,
-    input  wire                   rst,
-    input  wire                   start,
-    output reg                    done,
-    output reg [31:0]             cycle_count,
-    output reg                    out_valid,
-    output reg [2:0]              out_row,   // 0..7
-    output reg [3:0]              out_col,   // 0..9
-    output reg signed [SUM_W-1:0] out_pixel
+module conv2d (
+    input wire clk,
+    input wire rst_n,
+    input wire start,
+    output reg done,
+    
+    // Kernel Access (RAM)
+    input wire [9:0] kernel_addr_base,
+    output reg mem_re,
+    output reg [9:0] mem_raddr,
+    input wire signed [11:0] mem_rdata, // Kernel Val
+    
+    // Result Write (RAM)
+    output reg mem_we,
+    output reg [9:0] mem_waddr,
+    output reg signed [11:0] mem_wdata,
+    input wire [9:0] result_addr_base,
+    
+    // ROM Access (Image)
+    output reg [3:0] rom_row,
+    output reg [3:0] rom_col,
+    input wire [3:0] rom_data,
+    
+    output reg [31:0] cycle_count
 );
 
-    // -----------------------------
-    // 内部 image ROM: 10x12，值 = r*IMG_W + c
-    // -----------------------------
-    reg signed [DATA_W-1:0] image [0:IMG_H*IMG_W-1];
-
-    // initial 里用的循环变量，必须在模块顶层声明
-    integer r_init;
-    integer c_init;
-
-    // -----------------------------
-    // FSM 状态定义
-    // -----------------------------
-    localparam S_IDLE  = 2'd0;
-    localparam S_ACCUM = 2'd1;
-    localparam S_WRITE = 2'd2;
-    localparam S_DONE  = 2'd3;
-
-    reg [1:0] state;
-
-    // 当前输出坐标 (row, col)
-    reg [2:0] cur_row;   // 0..7
-    reg [3:0] cur_col;   // 0..9
-
-    // kernel 的内部索引 (0..2)
-    reg [1:0] k_row;     // 0..2
-    reg [1:0] k_col;     // 0..2
-
-    // 累加器
-    reg signed [SUM_W-1:0] acc;
-
-    // 3x3 kernel = [1..9]
-    localparam signed [DATA_W-1:0] K00 = 1;
-    localparam signed [DATA_W-1:0] K01 = 2;
-    localparam signed [DATA_W-1:0] K02 = 3;
-    localparam signed [DATA_W-1:0] K10 = 4;
-    localparam signed [DATA_W-1:0] K11 = 5;
-    localparam signed [DATA_W-1:0] K12 = 6;
-    localparam signed [DATA_W-1:0] K20 = 7;
-    localparam signed [DATA_W-1:0] K21 = 8;
-    localparam signed [DATA_W-1:0] K22 = 9;
-
-    // 输出尺寸
-    localparam OUT_H = IMG_H - K + 1; // 8
-    localparam OUT_W = IMG_W - K + 1; // 10
-
-    // -----------------------------
-    // 从 image ROM 里取像素的函数
-    // -----------------------------
-    function signed [DATA_W-1:0] get_pixel;
-        input [3:0] row;
-        input [4:0] col;
-        integer idx;
-        begin
-            idx = row * IMG_W + col;
-            get_pixel = image[idx];
-        end
-    endfunction
-
-    // -----------------------------
-    // 初始化 image ROM
-    // image[r][c] = r*IMG_W + c
-    // -----------------------------
-    initial begin
-        for (r_init = 0; r_init < IMG_H; r_init = r_init + 1) begin
-            for (c_init = 0; c_init < IMG_W; c_init = c_init + 1) begin
-                image[r_init*IMG_W + c_init] = r_init*IMG_W + c_init;
-            end
-        end
-    end
-
-    // -----------------------------
-    // 主状态机
-    // -----------------------------
-    always @(posedge clk or posedge rst) begin
-        if (rst) begin
-            state       <= S_IDLE;
-            done        <= 1'b0;
-            cycle_count <= 32'd0;
-            out_valid   <= 1'b0;
-            out_row     <= 3'd0;
-            out_col     <= 4'd0;
-            out_pixel   <= {SUM_W{1'b0}};
-            cur_row     <= 3'd0;
-            cur_col     <= 4'd0;
-            k_row       <= 2'd0;
-            k_col       <= 2'd0;
-            acc         <= {SUM_W{1'b0}};
+    parameter IMG_H = 10;
+    parameter IMG_W = 12;
+    parameter K_SZ  = 3;
+    
+    localparam OUT_H = IMG_H - K_SZ + 1; // 8
+    localparam OUT_W = IMG_W - K_SZ + 1; // 10
+    
+    localparam S_IDLE       = 4'd0;
+    localparam S_LOAD_K_REQ = 4'd1;
+    localparam S_LOAD_K_WAIT= 4'd2;
+    localparam S_LOAD_K_ACK = 4'd3;
+    localparam S_CALC_REQ   = 4'd4;
+    localparam S_CALC_WAIT  = 4'd5;
+    localparam S_CALC_ACC   = 4'd6;
+    localparam S_WRITE      = 4'd7;
+    localparam S_DONE       = 4'd8;
+    
+    reg [3:0] state;
+    
+    // Kernel Cache
+    reg signed [11:0] kernel [0:8];
+    reg [3:0] k_cnt; 
+    
+    // Iterators
+    reg [3:0] out_r; 
+    reg [3:0] out_c; 
+    reg [1:0] kr;    
+    reg [1:0] kc;    
+    
+    reg signed [31:0] acc; 
+    
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            state <= S_IDLE;
+            done <= 0;
+            mem_re <= 0;
+            mem_we <= 0;
+            mem_raddr <= 0;
+            mem_waddr <= 0;
+            mem_wdata <= 0;
+            rom_row <= 0;
+            rom_col <= 0;
+            cycle_count <= 0;
+            k_cnt <= 0;
+            out_r <= 0;
+            out_c <= 0;
+            kr <= 0;
+            kc <= 0;
+            acc <= 0;
         end else begin
-            // 默认 out_valid 拉低
-            out_valid <= 1'b0;
-
-            // 非 IDLE/DONE 状态计数
             if (state != S_IDLE && state != S_DONE) begin
                 cycle_count <= cycle_count + 1;
             end
-
+            
             case (state)
-                // -------------------------
-                // 等待 start
-                // -------------------------
                 S_IDLE: begin
-                    done        <= 1'b0;
-                    cycle_count <= 32'd0;
+                    done <= 0;
+                    cycle_count <= 0;
                     if (start) begin
-                        // 从 (0,0) 开始
-                        cur_row <= 3'd0;
-                        cur_col <= 4'd0;
-                        k_row   <= 2'd0;
-                        k_col   <= 2'd0;
-                        acc     <= {SUM_W{1'b0}};
-                        state   <= S_ACCUM;
+                        state <= S_LOAD_K_REQ;
+                        k_cnt <= 0;
                     end
                 end
-
-                // -------------------------
-                // 9 个 cycle 累加 3x3 kernel * 像素
-                // -------------------------
-                S_ACCUM: begin
-                    case ({k_row, k_col})
-                        4'b0000: acc <= acc + K00 * get_pixel(cur_row + 0, cur_col + 0);
-                        4'b0001: acc <= acc + K01 * get_pixel(cur_row + 0, cur_col + 1);
-                        4'b0010: acc <= acc + K02 * get_pixel(cur_row + 0, cur_col + 2);
-                        4'b0100: acc <= acc + K10 * get_pixel(cur_row + 1, cur_col + 0);
-                        4'b0101: acc <= acc + K11 * get_pixel(cur_row + 1, cur_col + 1);
-                        4'b0110: acc <= acc + K12 * get_pixel(cur_row + 1, cur_col + 2);
-                        4'b1000: acc <= acc + K20 * get_pixel(cur_row + 2, cur_col + 0);
-                        4'b1001: acc <= acc + K21 * get_pixel(cur_row + 2, cur_col + 1);
-                        4'b1010: acc <= acc + K22 * get_pixel(cur_row + 2, cur_col + 2);
-                        default: acc <= acc;
-                    endcase
-
-                    // 更新 kernel index
-                    if (k_col == 2) begin
-                        k_col <= 0;
-                        if (k_row == 2) begin
-                            k_row <= 0;
-                            // 9 次累加结束，进入写输出
+                
+                // Load Kernel Loop
+                S_LOAD_K_REQ: begin
+                    if (k_cnt == 9) begin
+                        state <= S_CALC_REQ;
+                        out_r <= 0;
+                        out_c <= 0;
+                        kr <= 0;
+                        kc <= 0;
+                        acc <= 0;
+                    end else begin
+                        mem_re <= 1;
+                        mem_raddr <= kernel_addr_base + k_cnt;
+                        state <= S_LOAD_K_WAIT;
+                    end
+                end
+                
+                S_LOAD_K_WAIT: begin
+                    mem_re <= 0;
+                    state <= S_LOAD_K_ACK;
+                end
+                
+                S_LOAD_K_ACK: begin
+                    kernel[k_cnt] <= mem_rdata;
+                    k_cnt <= k_cnt + 1;
+                    state <= S_LOAD_K_REQ;
+                end
+                
+                // Calculation Loop
+                S_CALC_REQ: begin
+                    // Request ROM data at out_r+kr, out_c+kc
+                    rom_row <= out_r + kr;
+                    rom_col <= out_c + kc;
+                    state <= S_CALC_WAIT;
+                end
+                
+                S_CALC_WAIT: begin
+                    // Wait for ROM access (1 cycle latency)
+                    state <= S_CALC_ACC;
+                end
+                
+                S_CALC_ACC: begin
+                    // Accumulate
+                    acc <= acc + ({{28{1'b0}}, rom_data} * {{20{kernel[kr*3+kc][11]}}, kernel[kr*3+kc]});
+                    
+                    if (kc == 2) begin
+                        kc <= 0;
+                        if (kr == 2) begin
+                            kr <= 0;
                             state <= S_WRITE;
                         end else begin
-                            k_row <= k_row + 1;
+                            kr <= kr + 1;
+                            state <= S_CALC_REQ;
                         end
                     end else begin
-                        k_col <= k_col + 1;
+                        kc <= kc + 1;
+                        state <= S_CALC_REQ;
                     end
                 end
-
-                // -------------------------
-                // 输出一个像素，对应 (cur_row, cur_col)
-                // -------------------------
+                
                 S_WRITE: begin
-                    out_valid <= 1'b1;
-                    out_row   <= cur_row;
-                    out_col   <= cur_col;
-                    out_pixel <= acc;
-
-                    // 为下一个输出清空累加器
-                    acc <= {SUM_W{1'b0}};
-
-                    if (cur_row == OUT_H-1 && cur_col == OUT_W-1) begin
-                        // 最后一个输出
-                        state <= S_DONE;
-                        done  <= 1'b1;
-                    end else begin
-                        if (cur_col == OUT_W-1) begin
-                            cur_col <= 0;
-                            cur_row <= cur_row + 1;
+                    mem_we <= 1;
+                    mem_waddr <= result_addr_base + (out_r * OUT_W) + out_c;
+                    mem_wdata <= acc[11:0]; // Truncate to 12-bit
+                    
+                    if (out_c == OUT_W - 1) begin
+                        out_c <= 0;
+                        if (out_r == OUT_H - 1) begin
+                            state <= S_DONE;
+                            out_r <= 0; // Reset for cleanliness
                         end else begin
-                            cur_col <= cur_col + 1;
+                            out_r <= out_r + 1;
+                            state <= S_CALC_REQ; 
+                            acc <= 0; // Reset Acc for next pixel
+                             mem_we <= 1; // Keep high for this cycle? No. state transition
                         end
-                        state <= S_ACCUM;
+                    end else begin
+                        out_c <= out_c + 1;
+                        state <= S_CALC_REQ; // Go back to calc next pixel
+                        acc <= 0;
                     end
-                end
-
-                // -------------------------
-                // 完成
-                // -------------------------
+                end 
+                // Wait, logic flaw in S_WRITE:
+                // I set mem_we=1. FSM moves to S_CALC_REQ (or DONE) next cycle.
+                // In next cycle, I must deassert mem_we.
+                // But my default else clause doesn't clear mem_we.
+                // I should clear signal flags in every state or default block?
+                // I'll add "mem_we <= 0" in default or specific next states.
+                
                 S_DONE: begin
-                    done      <= 1'b1;
-                    out_valid <= 1'b0;
-                end
-
-                default: begin
-                    state <= S_IDLE;
+                    mem_we <= 0;
+                    done <= 1;
+                    if (!start) state <= S_IDLE;
                 end
             endcase
+            
+            // Cleanup WE logic
+            if (state == S_WRITE) begin
+                // We set mem_we <= 1.
+                // Next state must clear it?
+                // Actually easier to set pulse.
+                // Let's add a state S_WRITE_WAIT to clear it? 
+                // Or just clear it in S_CALC_REQ/S_DONE.
+            end
+            if (state != S_WRITE) mem_we <= 0;
         end
     end
 

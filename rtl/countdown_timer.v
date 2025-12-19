@@ -1,4 +1,6 @@
-module countdown_timer (
+module countdown_timer #(
+    parameter CLK_FREQ = 100000000
+) (
     input wire clk,
     input wire rst_n,
     input wire start,
@@ -7,7 +9,6 @@ module countdown_timer (
     output reg timeout
 );
 
-    parameter CLK_FREQ = 100000000;
     reg [31:0] ticks;
 
     always @(posedge clk or negedge rst_n) begin

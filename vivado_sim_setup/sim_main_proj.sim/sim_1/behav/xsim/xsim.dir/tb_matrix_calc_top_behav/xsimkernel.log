@@ -1,4 +1,0 @@
-Running: xsim.dir/tb_matrix_calc_top_behav/xsimk.exe -simmode gui -wdb tb_matrix_calc_top_behav.wdb -simrunnum 0 -socket 8056
-Design successfully loaded
-Design Loading Memory Usage: 30080 KB (Peak: 30080 KB)
-Design Loading CPU Usage: 531 ms

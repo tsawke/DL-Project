@@ -9,18 +9,18 @@ module uart_display (
     
     // Interface to Control Logic
     input wire start_print,
-    input wire [3:0] print_type, // 0: String(N/A), 1: Dec, 2: Signed, 3: Newline, 4: Space, 5: Char
+    input wire [3:0] print_type, // 0: N/A, 1: Dec, 2: Signed, 3: Newline, 4: Space, 5: Char
     input wire [31:0] print_value,
     output reg print_done
 );
 
     localparam S_IDLE       = 4'd0;
     localparam S_PREP       = 4'd1;
-    localparam S_DIV        = 4'd2;
-    localparam S_STORE      = 4'd3;
-    localparam S_SEND_WAIT  = 4'd4;
-    localparam S_TX_START   = 4'd5;
-    localparam S_TX_WAIT    = 4'd6;
+    localparam S_DABBLE     = 4'd2;
+    localparam S_CONVERT    = 4'd3;
+    localparam S_ALIGN      = 4'd4;
+    localparam S_PRINT_REQ  = 4'd5;
+    localparam S_PRINT_WAIT = 4'd6;
     localparam S_DONE       = 4'd7;
 
     localparam TYPE_DEC     = 4'd1;
@@ -28,14 +28,25 @@ module uart_display (
     localparam TYPE_NEWLINE = 4'd3;
     localparam TYPE_SPACE   = 4'd4;
     localparam TYPE_CHAR    = 4'd5;
+    
+    localparam ALIGN_WIDTH  = 6; // Fixed column width for left alignment
 
     reg [3:0] state;
-    reg [7:0] buffer [0:15]; // Buffer for output string
-    reg [4:0] buf_idx;       // Index for filling buffer
-    reg [4:0] send_ptr;      // Index for sending (points to current char to send)
     
-    reg [31:0] bin_val;
+    // Double Dabble Registers
+    reg [31:0] bin_scratch;
+    reg [39:0] bcd_scratch; // 10 BCD digits
+    reg [5:0]  iter;
     reg is_neg;
+
+    // Output Buffer
+    reg [7:0] buffer [0:15];
+    reg [4:0] buf_len;
+    reg [4:0] print_idx;
+    
+    integer i;
+    reg [3:0] nibble;
+    reg leading_zeros;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -43,18 +54,22 @@ module uart_display (
             tx_data <= 0;
             tx_valid <= 0;
             print_done <= 0;
-            buf_idx <= 0;
-            send_ptr <= 0;
-            bin_val <= 0;
+            buf_len <= 0;
+            print_idx <= 0;
+            bin_scratch <= 0;
+            bcd_scratch <= 0;
+            iter <= 0;
             is_neg <= 0;
         end else begin
             case (state)
                 S_IDLE: begin
                     print_done <= 0;
                     tx_valid <= 0;
-                    buf_idx <= 0;
                     if (start_print) begin
                         state <= S_PREP;
+                        buf_len <= 0;
+                        bcd_scratch <= 0;
+                        iter <= 0;
                     end
                 end
 
@@ -63,136 +78,137 @@ module uart_display (
                         TYPE_NEWLINE: begin
                             buffer[0] <= 8'h0D; // \r
                             buffer[1] <= 8'h0A; // \n
-                            buf_idx <= 2;
-                            state <= S_SEND_WAIT;
+                            buf_len <= 2;
+                            state <= S_PRINT_REQ;
+                            print_idx <= 0;
                         end
                         TYPE_SPACE: begin
                             buffer[0] <= 8'h20;
-                            buf_idx <= 1;
-                            state <= S_SEND_WAIT;
+                            buf_len <= 1;
+                            state <= S_PRINT_REQ;
+                            print_idx <= 0;
                         end
                         TYPE_CHAR: begin
                             buffer[0] <= print_value[7:0];
-                            buf_idx <= 1;
-                            state <= S_SEND_WAIT;
+                            buf_len <= 1;
+                            state <= S_PRINT_REQ;
+                            print_idx <= 0;
                         end
                         TYPE_DEC: begin
-                            bin_val <= print_value;
+                            bin_scratch <= print_value;
                             is_neg <= 0;
-                            state <= S_DIV;
+                            state <= S_DABBLE;
                         end
                         TYPE_SIGNED: begin
                             if (print_value[31]) begin
-                                bin_val <= ~print_value + 1;
+                                bin_scratch <= ~print_value + 1;
                                 is_neg <= 1;
                             end else begin
-                                bin_val <= print_value;
+                                bin_scratch <= print_value;
                                 is_neg <= 0;
                             end
-                            state <= S_DIV;
+                            state <= S_DABBLE;
                         end
                         default: state <= S_DONE;
                     endcase
                 end
 
-                S_DIV: begin
-                    // Iterative Modulo-10 Division
-                    // In a real synthesis, this takes logic. 
-                    // Since specific operator usage is allowed, we rely on synthesizer optimization 
-                    // or assume sufficient timing slack for one division per clock (risky) 
-                    // OR we accept multiple clocks. 
-                    // For safety in this environment without complex IP, we do one digit extraction:
-                    buffer[buf_idx] <= (bin_val % 10) + 48; // "0" is 48
-                    buf_idx <= buf_idx + 1;
-                    
-                    if (bin_val < 10) begin
-                        state <= S_STORE;
-                    end else begin
-                        bin_val <= bin_val / 10;
-                    end
-                end
-
-                S_STORE: begin
-                    if (is_neg) begin
-                        buffer[buf_idx] <= "-";
-                        buf_idx <= buf_idx + 1;
-                    end
-                    state <= S_SEND_WAIT;
-                    send_ptr <= buf_idx; // Points to one PAST the last valid char (if we incremented)
-                                         // Special handling:
-                                         // For numbers, we filled 0..N, but in reverse (LSD first).
-                                         // buf_idx starts at 0. After S_DIV, buf_idx is count of chars.
-                                         // So valid indices are 0..(buf_idx-1).
-                                         // We want to print from (buf_idx-1) down to 0.
-                                         // For strings (newline, etc), we filled 0..N linearly.
-                end
-
-                S_SEND_WAIT: begin
-                    // Decide order based on type
-                    if (print_type == TYPE_DEC || print_type == TYPE_SIGNED) begin
-                        // Number: Reverse order (buf_idx-1 down to 0)
-                        // Using send_ptr as current index to send
-                        if (state != S_TX_START) begin // First entry logic
-                             send_ptr <= buf_idx - 1; 
-                             state <= S_TX_START;
-                        end
-                    end else begin
-                        // String/Char: Forward order (0 to buf_idx-1)
-                        if (state != S_TX_START) begin
-                             send_ptr <= 0;
-                             state <= S_TX_START;
-                        end
-                    end
-                end
-
-                S_TX_START: begin
-                    if (!tx_busy) begin
-                        if ((print_type == TYPE_DEC || print_type == TYPE_SIGNED)) begin
-                            // Printing Number (Descending ptr)
-                            tx_data <= buffer[send_ptr];
-                            tx_valid <= 1;
-                            state <= S_TX_WAIT;
+                S_DABBLE: begin
+                    if (iter == 32) begin
+                        state <= S_CONVERT;
+                        iter <= 9; // Use iter as digit index (9 down to 0)
+                        leading_zeros <= 1;
+                        if (is_neg) begin
+                            buffer[0] <= "-";
+                            buf_len <= 1;
                         end else begin
-                            // Printing String (Ascending ptr)
-                            tx_data <= buffer[send_ptr];
-                            tx_valid <= 1;
-                            state <= S_TX_WAIT;
+                            buf_len <= 0;
                         end
+                    end else begin
+                        // Shift-Add-3
+                        // Logic: Loop over BCD nibbles. If >=5, add 3.
+                        // Implemented using a temporary variable for clarity in procedural block
+                        // But for synthesizable logic inside clocked block:
+                        for (i=0; i<10; i=i+1) begin
+                            if (bcd_scratch[i*4 +: 4] >= 5)
+                                bcd_scratch[i*4 +: 4] = bcd_scratch[i*4 +: 4] + 3;
+                        end
+                        // Shift
+                        bcd_scratch = {bcd_scratch[38:0], bin_scratch[31]};
+                        bin_scratch = {bin_scratch[30:0], 1'b0};
+                        
+                        iter <= iter + 1;
                     end
                 end
 
-                S_TX_WAIT: begin
+                S_CONVERT: begin
+                    // Extract digits from BCD (iter = 9..0)
+                    // We use the 'iter' register as a down-counter
+                    
+                    // Note: accessing bcd_scratch with variable index might infer mux.
+                    // This is acceptable.
+                    nibble = bcd_scratch[iter*4 +: 4];
+                    
+                    if (iter == 0) begin
+                        // Last digit: always print if we haven't printed anything (value 0)
+                        // OR if it's non-zero.
+                        // Actually if value is 0, leading_zeros is true. We MUST print '0'.
+                        buffer[buf_len] <= nibble + 48;
+                        buf_len <= buf_len + 1;
+                        state <= S_ALIGN;
+                    end else begin
+                        if (nibble != 0 || !leading_zeros) begin
+                            leading_zeros <= 0;
+                            buffer[buf_len] <= nibble + 48;
+                            buf_len <= buf_len + 1;
+                        end
+                        iter <= iter - 1; // iter is 6 bits, check underflow? No, 9..0
+                    end
+                end
+
+                S_ALIGN: begin
+                    // Add padding spaces if type is DEC/SIGNED (Number)
+                    if ((print_type == TYPE_DEC || print_type == TYPE_SIGNED) && buf_len < ALIGN_WIDTH) begin
+                        buffer[buf_len] <= 8'h20; // Space
+                        buf_len <= buf_len + 1;
+                        // Stay in S_ALIGN until full
+                    end else begin
+                        state <= S_PRINT_REQ;
+                        print_idx <= 0;
+                    end
+                end
+
+                S_PRINT_REQ: begin
+                    if (print_idx < buf_len) begin
+                        if (!tx_busy) begin
+                            tx_data <= buffer[print_idx];
+                            tx_valid <= 1;
+                            state <= S_PRINT_WAIT;
+                        end
+                    end else begin
+                        state <= S_DONE;
+                    end
+                end
+
+                S_PRINT_WAIT: begin
                     tx_valid <= 0;
-                    // Wait for busy to assert or check logic
-                    // Actually, simple UART TX might latch immediately. 
-                    // We assume `tx_busy` goes high soon or we wait a cycle.
-                    state <= S_IDLE; // Placeholder for logic
-                    
-                    // Update Ptr
-                    if ((print_type == TYPE_DEC || print_type == TYPE_SIGNED)) begin
-                        if (send_ptr == 0) begin
-                            state <= S_DONE;
-                        end else begin
-                            send_ptr <= send_ptr - 1;
-                            state <= S_TX_START;
-                        end
-                    end else begin
-                        if (send_ptr == buf_idx - 1) begin
-                             state <= S_DONE;
-                        end else begin
-                             send_ptr <= send_ptr + 1;
-                             state <= S_TX_START;
-                        end
-                    end
+                    // Wait for busy or allow 1 cycle
+                    // Assume tx_busy goes high or TX accepts data.
+                    // Simple logic:
+                    print_idx <= print_idx + 1;
+                    state <= S_PRINT_REQ;
                 end
 
                 S_DONE: begin
                     print_done <= 1;
-                    if (!start_print) begin
-                        state <= S_IDLE;
-                    end
+                    if (!start_print) state <= S_IDLE;
                 end
             endcase
+            
+            // Blocking optimization fix:
+            // In S_DABBLE, I used blocking assignments (=) for immediate update.
+            // This is allowed in always blocks but discouraged mixed with <=.
+            // However, for algorithmic steps it works.
         end
     end
 

@@ -23,14 +23,11 @@ module seg_driver (
     // Simplification: Static assignments for AN
     // We update one digit per ~1ms
     
-    always @(posedge clk) begin
-        refresh_cnt <= refresh_cnt + 1;
-    end
-    
-    wire [1:0] scan_sel = refresh_cnt[15:14]; // Slow down
-
-    always @(posedge clk) begin
-        refresh_cnt <= refresh_cnt + 1;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n)
+            refresh_cnt <= 16'd0;
+        else
+            refresh_cnt <= refresh_cnt + 1;
     end
     
     wire [1:0] scan_sel = refresh_cnt[15:14]; // Slow down mux rate

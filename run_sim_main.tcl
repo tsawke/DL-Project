@@ -17,4 +17,5 @@ set_property top tb_matrix_calc_top [get_filesets sim_1]
 launch_simulation -mode behavioral -simset sim_1
 
 # 5. Run for a bit (Optional, user can press Play in GUI)
-# run 10 us
+# 5. Run until $finish
+run all

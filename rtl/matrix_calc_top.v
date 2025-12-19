@@ -1,4 +1,6 @@
-module matrix_calc_top (
+module matrix_calc_top #(
+    parameter CLK_FREQ = 100000000
+) (
     input  wire       clk,
     input  wire       rst_n,
     input  wire       uart_rx_in,
@@ -54,6 +56,12 @@ module matrix_calc_top (
     reg [9:0]  final_waddr;
     reg signed [11:0] final_wdata;
     wire [9:0] final_raddr;
+    
+    // Config Wires
+    wire [3:0]  cfg_max_mat;
+    wire signed [11:0] cfg_val_min;
+    wire signed [11:0] cfg_val_max;
+    wire [7:0]  cfg_tmr_val;
 
     always @(*) begin
         if (mem_we_fsm) begin
@@ -176,6 +184,16 @@ module matrix_calc_top (
         .addr_c_base(addr_c)
     );
 
+    // ROM Signals
+    wire [3:0] rom_row, rom_col, rom_data;
+
+    input_image_rom u_rom (
+        .clk(clk),
+        .x(rom_row),
+        .y(rom_col),
+        .data_out(rom_data)
+    );
+
     conv2d u_conv (
         .clk(clk),
         .rst_n(rst_n),
@@ -184,19 +202,22 @@ module matrix_calc_top (
         .kernel_addr_base(addr_b),
         .mem_re(mem_re_conv),
         .mem_raddr(mem_raddr_conv),
-        .mem_rdata(mem_rdata),
+        .mem_rdata(mem_rdata), // Read Kernel from RAM
         .mem_we(mem_we_conv),
         .mem_waddr(mem_waddr_conv),
         .mem_wdata(mem_wdata_conv),
         .result_addr_base(addr_c),
+        .rom_row(rom_row),     // Output to ROM
+        .rom_col(rom_col),
+        .rom_data(rom_data),   // Input from ROM
         .cycle_count(conv_cycles)
     );
 
-    countdown_timer u_tmr (
+    countdown_timer #(.CLK_FREQ(CLK_FREQ)) u_tmr (
         .clk(clk),
         .rst_n(rst_n),
         .start(tmr_start),
-        .init_val(tmr_val),
+        .init_val(cfg_tmr_val),
         .count(tmr_cnt),
         .timeout(tmr_out)
     );
@@ -258,7 +279,11 @@ module matrix_calc_top (
         .timer_timeout(tmr_out),
         .error_flag(err_flag),
         .seg_op_char(s_char),
-        .op_running(op_run)
+        .op_running(op_run),
+        .cfg_max_mat(cfg_max_mat),
+        .cfg_val_min(cfg_val_min),
+        .cfg_val_max(cfg_val_max),
+        .cfg_tmr_val(cfg_tmr_val)
     );
 
 endmodule
