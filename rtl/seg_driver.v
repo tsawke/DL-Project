@@ -78,16 +78,16 @@ module seg_driver (
                 seg_seg = get_hex_code({1'b0, dim_n});
             end
             
-            // seg_an[2] to seg_an[6] - blank
-            3'd2, 3'd3, 3'd4, 3'd5, 3'd6: begin
+            // seg_an[3] (H1) - operation character
+            3'd3: begin
+                seg_an = 8'b00001000;  // bit 3 active
+                seg_seg = get_char_code(op_char_idx);
+            end
+
+            // seg_an[2], 4, 5, 6, 7 - blank
+            3'd2, 3'd4, 3'd5, 3'd6, 3'd7: begin
                 seg_an = 8'h00;
                 seg_seg = 8'h00;
-            end
-            
-            // seg_an[7] (rightmost) - operation character
-            3'd7: begin
-                seg_an = 8'b10000000;  // bit 7 active
-                seg_seg = get_char_code(op_char_idx);
             end
         endcase
     end

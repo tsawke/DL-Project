@@ -1,7 +1,7 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
 ---------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2024.2 (win64) Build 5239630 Fri Nov 08 22:35:27 MST 2024
-| Date         : Sat Dec 20 18:07:55 2025
+| Date         : Sat Dec 20 18:35:09 2025
 | Host         : LOCAL-PC running 64-bit major release  (build 9200)
 | Command      : report_utilization -file synthesis_utilization.rst
 | Design       : matrix_calc_top
@@ -31,14 +31,14 @@ Table of Contents
 +-------------------------+------+-------+------------+-----------+-------+
 |        Site Type        | Used | Fixed | Prohibited | Available | Util% |
 +-------------------------+------+-------+------------+-----------+-------+
-| Slice LUTs*             | 1113 |     0 |          0 |     20800 |  5.35 |
-|   LUT as Logic          | 1113 |     0 |          0 |     20800 |  5.35 |
+| Slice LUTs*             | 1119 |     0 |          0 |     20800 |  5.38 |
+|   LUT as Logic          | 1119 |     0 |          0 |     20800 |  5.38 |
 |   LUT as Memory         |    0 |     0 |          0 |      9600 |  0.00 |
-| Slice Registers         | 1044 |     0 |          0 |     41600 |  2.51 |
-|   Register as Flip Flop | 1044 |     0 |          0 |     41600 |  2.51 |
+| Slice Registers         | 1039 |     0 |          0 |     41600 |  2.50 |
+|   Register as Flip Flop | 1039 |     0 |          0 |     41600 |  2.50 |
 |   Register as Latch     |    0 |     0 |          0 |     41600 |  0.00 |
-| F7 Muxes                |   46 |     0 |          0 |     16300 |  0.28 |
-| F8 Muxes                |   18 |     0 |          0 |      8150 |  0.22 |
+| F7 Muxes                |   45 |     0 |          0 |     16300 |  0.28 |
+| F8 Muxes                |   16 |     0 |          0 |      8150 |  0.20 |
 +-------------------------+------+-------+------------+-----------+-------+
 * Warning! The Final LUT count, after physical optimizations and full implementation, is typically lower. Run opt_design after synthesis, if not already completed, for a more realistic count.
 Warning! LUT value is adjusted to account for LUT combining.
@@ -57,8 +57,8 @@ Warning! For any ECO changes, please run place_design if there are unplaced inst
 | 0     |            _ |         Set |            - |
 | 0     |            _ |       Reset |            - |
 | 0     |          Yes |           - |            - |
-| 13    |          Yes |           - |          Set |
-| 503   |          Yes |           - |        Reset |
+| 12    |          Yes |           - |          Set |
+| 499   |          Yes |           - |        Reset |
 | 0     |          Yes |         Set |            - |
 | 528   |          Yes |       Reset |            - |
 +-------+--------------+-------------+--------------+
@@ -153,19 +153,19 @@ Warning! For any ECO changes, please run place_design if there are unplaced inst
 +----------+------+---------------------+
 | Ref Name | Used | Functional Category |
 +----------+------+---------------------+
-| LUT6     |  530 |                 LUT |
+| LUT6     |  544 |                 LUT |
 | FDRE     |  528 |        Flop & Latch |
-| FDCE     |  503 |        Flop & Latch |
-| LUT4     |  205 |                 LUT |
-| LUT5     |  176 |                 LUT |
-| LUT2     |  166 |                 LUT |
-| LUT3     |  165 |                 LUT |
+| FDCE     |  499 |        Flop & Latch |
+| LUT4     |  197 |                 LUT |
+| LUT5     |  187 |                 LUT |
+| LUT3     |  181 |                 LUT |
+| LUT2     |  127 |                 LUT |
 | CARRY4   |   77 |          CarryLogic |
-| MUXF7    |   46 |               MuxFx |
-| LUT1     |   35 |                 LUT |
+| MUXF7    |   45 |               MuxFx |
+| LUT1     |   36 |                 LUT |
 | OBUF     |   25 |                  IO |
-| MUXF8    |   18 |               MuxFx |
-| FDPE     |   13 |        Flop & Latch |
+| MUXF8    |   16 |               MuxFx |
+| FDPE     |   12 |        Flop & Latch |
 | IBUF     |    7 |                  IO |
 | DSP48E1  |    3 |    Block Arithmetic |
 | RAMB18E1 |    1 |        Block Memory |

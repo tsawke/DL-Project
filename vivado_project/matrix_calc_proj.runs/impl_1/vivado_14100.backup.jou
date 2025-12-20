@@ -3,12 +3,12 @@
 # SW Build 5239630 on Fri Nov 08 22:35:27 MST 2024
 # IP Build 5239520 on Sun Nov 10 16:12:51 MST 2024
 # SharedData Build 5239561 on Fri Nov 08 14:39:27 MST 2024
-# Start of session at: Sat Dec 20 16:51:37 2025
-# Process ID         : 31704
-# Current directory  : G:/DL-Project
-# Command line       : vivado.exe -mode batch -source build.tcl -log build_log.txt -journal build_journal.jou
-# Log file           : G:/DL-Project/build_log.txt
-# Journal file       : G:/DL-Project\build_journal.jou
+# Start of session at: Sat Dec 20 18:35:16 2025
+# Process ID         : 14100
+# Current directory  : G:/DL-Project/vivado_project/matrix_calc_proj.runs/impl_1
+# Command line       : vivado.exe -log matrix_calc_top.vdi -applog -product Vivado -messageDb vivado.pb -mode batch -source matrix_calc_top.tcl -notrace
+# Log file           : G:/DL-Project/vivado_project/matrix_calc_proj.runs/impl_1/matrix_calc_top.vdi
+# Journal file       : G:/DL-Project/vivado_project/matrix_calc_proj.runs/impl_1\vivado.jou
 # Running On         : LOCAL-PC
 # Platform           : Windows Server 2016 or Windows 10
 # Operating System   : 26100
@@ -19,6 +19,6 @@
 # Host memory        : 68422 MB
 # Swap memory        : 4294 MB
 # Total Virtual      : 72717 MB
-# Available Virtual  : 43091 MB
+# Available Virtual  : 50710 MB
 #-----------------------------------------------------------
-source build.tcl
+source matrix_calc_top.tcl -notrace

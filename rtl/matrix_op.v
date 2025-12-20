@@ -8,23 +8,26 @@ module matrix_op (
     input  wire [2:0]         op_type,
     output reg                done,
 
+    // Dimensions
     input  wire [2:0]         m_dim,
     input  wire [2:0]         n_dim,
-    input  wire [2:0]         p_dim,
+    input  wire [2:0]         p_dim, // For matrix mult (NxP)
     input  wire signed [11:0] scalar_val,
 
+    // Memory Interface
     output reg                mem_re,
-    output reg  [9:0]         mem_raddr,
+    output reg [9:0]          mem_raddr,
     input  wire signed [11:0] mem_rdata,
-
     output reg                mem_we,
-    output reg  [9:0]         mem_waddr,
+    output reg [9:0]          mem_waddr,
     output reg signed [11:0]  mem_wdata,
 
+    // Base Addresses
     input  wire [9:0]         addr_a_base,
     input  wire [9:0]         addr_b_base,
     input  wire [9:0]         addr_c_base,
-
+    
+    // Debug
     output wire [2:0]         dbg_state,
     output wire [2:0]         dbg_i,
     output wire [2:0]         dbg_j,
@@ -38,27 +41,24 @@ module matrix_op (
 
     localparam S_IDLE       = 3'd0;
     localparam S_READ       = 3'd1;
-    localparam S_WAIT1      = 3'd2;
-    localparam S_WAIT2      = 3'd3;
-    localparam S_CALC       = 3'd4;
+    localparam S_READ_WAIT  = 3'd2; // Added latency state
+    localparam S_CALC       = 3'd3;
+    localparam S_ACC        = 3'd4; // For MATMULT accumulator
     localparam S_WRITE      = 3'd5;
-    localparam S_NEXT       = 3'd6;
-    localparam S_DONE       = 3'd7;
+    localparam S_DONE       = 3'd6;
+    localparam S_READ_LATCH = 3'd7; // Second latency state
 
     reg [2:0] state;
-
     reg [2:0] cur_op;
     reg [2:0] M, N, P;
-
-    reg [2:0] i;
-    reg [2:0] j;
-    reg [2:0] k;
-
-    reg       phase;          // ¶Ô ADD/MATMULT£º0 ¶Á A£¬1 ¶Á B
-
+    reg [2:0] i, j, k;
+    
     reg signed [11:0] a_val;
     reg signed [11:0] b_val;
     reg signed [23:0] acc;
+    
+    // For operations requiring two reads (ADD, MATMULT)
+    reg phase; 
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -101,175 +101,183 @@ module matrix_op (
                 end
 
                 S_READ: begin
-                    mem_we <= 1'b0;
+                    // Set read address based on operation and indices
                     mem_re <= 1'b1;
                     case (cur_op)
                         OP_TRANSPOSE: begin
+                            // Read A[j][i]
                             mem_raddr <= addr_a_base + (j * N) + i;
                         end
                         OP_SCALAR: begin
+                            // Read A[i][j]
                             mem_raddr <= addr_a_base + (i * N) + j;
                         end
                         OP_ADD: begin
-                            if (!phase)
+                            if (phase == 0) // Read A[i][j]
                                 mem_raddr <= addr_a_base + (i * N) + j;
-                            else
+                            else            // Read B[i][j]
                                 mem_raddr <= addr_b_base + (i * N) + j;
                         end
                         OP_MATMULT: begin
-                            if (!phase)
+                            if (phase == 0) // Read A[i][k]
                                 mem_raddr <= addr_a_base + (i * N) + k;
-                            else
+                            else            // Read B[k][j]
                                 mem_raddr <= addr_b_base + (k * P) + j;
                         end
-                        default: begin
-                            mem_raddr <= addr_a_base;
-                        end
                     endcase
-                    state <= S_WAIT1;
+                    state <= S_READ_WAIT;
                 end
-
-                S_WAIT1: begin
-                    mem_re <= 1'b0;
-                    mem_we <= 1'b0;
-                    state  <= S_WAIT2;
+                
+                S_READ_WAIT: begin
+                    // Wait cycle 1
+                    state <= S_READ_LATCH;
                 end
-
-                S_WAIT2: begin
-                    mem_re <= 1'b0;
-                    mem_we <= 1'b0;
-                    case (cur_op)
-                        OP_TRANSPOSE,
-                        OP_SCALAR: begin
-                            a_val <= mem_rdata;
-                            state <= S_CALC;
-                        end
-                        OP_ADD: begin
-                            if (!phase) begin
-                                a_val  <= mem_rdata;
-                                phase  <= 1'b1;
-                                state  <= S_READ;
-                            end else begin
-                                b_val  <= mem_rdata;
-                                phase  <= 1'b0;
-                                state  <= S_CALC;
-                            end
-                        end
-                        OP_MATMULT: begin
-                            if (!phase) begin
-                                a_val  <= mem_rdata;
-                                phase  <= 1'b1;
-                                state  <= S_READ;
-                            end else begin
-                                b_val  <= mem_rdata;
-                                acc    <= acc + a_val * mem_rdata;
-                                phase  <= 1'b0;
-                                if (k == N - 1)
-                                    state <= S_CALC;
-                                else begin
-                                    k     <= k + 3'd1;
-                                    state <= S_READ;
-                                end
-                            end
-                        end
-                        default: begin
-                            state <= S_IDLE;
-                        end
-                    endcase
+                
+                S_READ_LATCH: begin
+                    // Wait cycle 2
+                    if (cur_op == OP_MATMULT) state <= S_ACC;
+                    else                      state <= S_CALC;
                 end
 
                 S_CALC: begin
                     mem_re <= 1'b0;
-                    mem_we <= 1'b0;
                     case (cur_op)
-                        OP_TRANSPOSE: begin
-                            mem_waddr <= addr_c_base + (i * M) + j;
-                            mem_wdata <= a_val;
-                        end
-                        OP_SCALAR: begin
-                            mem_waddr <= addr_c_base + (i * N) + j;
-                            mem_wdata <= a_val * scalar_val;
+                        OP_TRANSPOSE, OP_SCALAR: begin
+                            a_val <= mem_rdata;
+                            state <= S_WRITE;
                         end
                         OP_ADD: begin
-                            mem_waddr <= addr_c_base + (i * N) + j;
-                            mem_wdata <= a_val + b_val;
-                        end
-                        OP_MATMULT: begin
-                            mem_waddr <= addr_c_base + (i * P) + j;
-                            mem_wdata <= acc[11:0];
-                            acc       <= 24'sd0;
-                            k         <= 3'd0;
-                        end
-                        default: begin
-                            mem_waddr <= addr_c_base;
-                            mem_wdata <= 12'sd0;
+                            if (phase == 0) begin
+                                a_val <= mem_rdata;
+                                phase <= 1'b1;
+                                state <= S_READ; // Read next operand
+                            end else begin
+                                b_val <= mem_rdata;
+                                state <= S_WRITE;
+                            end
                         end
                     endcase
-                    state <= S_WRITE;
                 end
-
-                S_WRITE: begin
+                
+                S_ACC: begin
+                    // Special handling for Matrix Mult accumulation
                     mem_re <= 1'b0;
-                    mem_we <= 1'b1;
-                    state  <= S_NEXT;
-                end
-
-                S_NEXT: begin
-                    mem_re <= 1'b0;
-                    mem_we <= 1'b0;
-                    if (cur_op == OP_TRANSPOSE) begin
-                        if (j == M - 1) begin
-                            j <= 3'd0;
-                            if (i == N - 1)
-                                state <= S_DONE;
-                            else begin
-                                i     <= i + 3'd1;
-                                state <= S_READ;
-                            end
-                        end else begin
-                            j     <= j + 3'd1;
-                            state <= S_READ;
-                        end
-                    end else if (cur_op == OP_MATMULT) begin
-                        if (j == P - 1) begin
-                            j <= 3'd0;
-                            if (i == M - 1)
-                                state <= S_DONE;
-                            else begin
-                                i     <= i + 3'd1;
-                                state <= S_READ;
-                            end
-                        end else begin
-                            j     <= j + 3'd1;
-                            state <= S_READ;
-                        end
+                    // Note: Read wait latency handled. Data from last phase is valid.
+                    if (phase == 0) begin
+                        a_val <= mem_rdata;
+                        phase <= 1'b1;
+                        state <= S_READ; // Read B
                     end else begin
-                        if (j == N - 1) begin
-                            j <= 3'd0;
-                            if (i == M - 1)
-                                state <= S_DONE;
-                            else begin
-                                i     <= i + 3'd1;
-                                state <= S_READ;
-                            end
+                        b_val <= mem_rdata;
+                        // Accumulate result
+                        acc <= acc + (a_val * mem_rdata); 
+                        
+                        // Check if dot product finished (k loop)
+                        if (k == N - 1) begin
+                            state <= S_WRITE;
                         end else begin
-                            j     <= j + 3'd1;
+                            // Continue k loop
+                            k <= k + 1;
+                            phase <= 1'b0;
                             state <= S_READ;
                         end
                     end
                 end
 
+                S_WRITE: begin
+                    mem_we <= 1'b1;
+                    case (cur_op)
+                        OP_TRANSPOSE: begin
+                            // Write C[i][j] = A[j][i]
+                            mem_waddr <= addr_c_base + (i * M) + j;
+                            mem_wdata <= a_val;
+                        end
+                        OP_SCALAR: begin
+                            // Write C[i][j] = A[i][j] * scalar
+                            mem_waddr <= addr_c_base + (i * N) + j;
+                            mem_wdata <= a_val * scalar_val;
+                        end
+                        OP_ADD: begin
+                            // Write C[i][j] = A[i][j] + B[i][j]
+                            mem_waddr <= addr_c_base + (i * N) + j;
+                            mem_wdata <= a_val + b_val;
+                        end
+                        OP_MATMULT: begin
+                            // Write C[i][j] = acc
+                            mem_waddr <= addr_c_base + (i * P) + j; // Result is MxP
+                            mem_wdata <= acc[11:0]; // Truncate to 12 bits
+                        end
+                    endcase
+                    state <= S_DONE;
+                end
+                
                 S_DONE: begin
-                    mem_re <= 1'b0;
                     mem_we <= 1'b0;
-                    done   <= 1'b1;
-                    if (!start)
-                        state <= S_IDLE;
+                    
+                    if (cur_op == OP_MATMULT) begin
+                        // Inner loop for MATMULT is k, handled in S_ACC/S_WRITE
+                        // Here we just finished writing C[i][j] after k loop
+                        k <= 3'd0;
+                        phase <= 1'b0;
+                        acc <= 24'sd0;
+                        
+                        if (j == P - 1) begin
+                            j <= 3'd0;
+                            if (i == M - 1) begin
+                                done  <= 1'b1;
+                                state <= S_IDLE;
+                            end else begin
+                                i <= i + 1;
+                                state <= S_READ;
+                            end
+                        end else begin
+                            j <= j + 1;
+                            state <= S_READ;
+                        end
+                    end else if (cur_op == OP_TRANSPOSE) begin
+                        // A is MxN. C is NxM.
+                        // Loop i from 0 to N-1 (rows of C)
+                        // Loop j from 0 to M-1 (cols of C)
+                        // Read A[j][i], Write C[i][j]
+                        
+                        // Wait, my indices were M and N in S_IDLE
+                        // For Transpose, if I loop 'i' from 0..N-1 and 'j' from 0..M-1
+                        // i < N, j < M logic:
+                        
+                        if (j == M - 1) begin
+                            j <= 3'd0;
+                            if (i == N - 1) begin
+                                done <= 1'b1;
+                                state <= S_IDLE;
+                            end else begin
+                                i <= i + 1;
+                                state <= S_READ;
+                            end
+                        end else begin
+                            j <= j + 1;
+                            state <= S_READ;
+                        end
+                    end else begin
+                        // SCALAR and ADD: Loop i (0..M-1), j (0..N-1)
+                        if (j == N - 1) begin
+                            j <= 3'd0;
+                            if (i == M - 1) begin
+                                done <= 1'b1;
+                                state <= S_IDLE;
+                            end else begin
+                                i <= i + 1;
+                                phase <= 1'b0; 
+                                state <= S_READ;
+                            end
+                        end else begin
+                            j <= j + 1;
+                            phase <= 1'b0; 
+                            state <= S_READ;
+                        end
+                    end
                 end
-
-                default: begin
-                    state <= S_IDLE;
-                end
+                
+                default: state <= S_IDLE;
             endcase
         end
     end

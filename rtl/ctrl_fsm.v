@@ -398,6 +398,7 @@ module ctrl_fsm (
                     op_running <= 1'b1;
                     if (op_done) begin
                         op_running <= 1'b0;
+                        op_start   <= 1'b0; // Release control of memory address mux
                         // Initialize print state for result output
                         print_idx  <= 5'd0;
                         print_row  <= 3'd0;
