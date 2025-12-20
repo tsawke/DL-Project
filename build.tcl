@@ -1,10 +1,7 @@
 # Vivado Build Script for DL-Project
 
-# Set Part (Change to your specific FPGA part, e.g., xc7a35tcpg236-1 for Basys3)
-# If unknown, we can default to a common one or ask. 
-# Using xc7a100tcsg324-1 (Nexys A7-100T) as common example or wait for user input?
-# User didn't specify board. I will set a variable for it at the top.
-set part "xc7a35tcpg236-1" 
+# Set Part for Ego1 Board (XC7A35T-1CSG324C)
+set part "xc7a35tcsg324-1" 
 
 # Create Project
 create_project -force matrix_calc_proj ./vivado_project -part $part
