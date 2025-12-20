@@ -105,7 +105,7 @@ start_step write_bitstream
 set ACTIVE_STEP write_bitstream
 set rc [catch {
   create_msg_db write_bitstream.pb
-  set_param chipscope.maxJobs 3
+  set_param chipscope.maxJobs 7
   set_param runs.launchOptions { -jobs 1  }
   open_checkpoint matrix_calc_top_routed.dcp
   set_property webtalk.parent_dir G:/DL-Project/vivado_project/matrix_calc_proj.cache/wt [current_project]

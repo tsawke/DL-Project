@@ -20,7 +20,7 @@ set_property top matrix_calc_top [current_fileset]
 set_property top tb_matrix_calc_top [get_filesets sim_1]
 
 # Run Synthesis
-launch_runs synth_1 -jobs 4
+launch_runs synth_1 -jobs 16
 wait_on_run synth_1
 open_run synth_1
 
@@ -37,7 +37,7 @@ report_utilization -file synthesis_utilization.rst
 # Without XDC, "Place Design" works but "Bitstream" generation will error on unconstrained IOs usually 
 # unless set strictly to "pullup/down" or similar defaults, but for Board it won't work.
 
-launch_runs impl_1 -jobs 4
+launch_runs impl_1 -jobs 16
 wait_on_run impl_1
 open_run impl_1
 

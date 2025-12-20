@@ -45,11 +45,14 @@ module ctrl_fsm (
 
     output reg               error_flag,
     output reg  [3:0]        seg_op_char,
+    output wire [2:0]        seg_dim_m,    // Matrix rows for display
+    output wire [2:0]        seg_dim_n,    // Matrix columns for display
     output reg               op_running,
     output reg  [3:0]        cfg_max_mat,
     output reg  signed [11:0] cfg_val_min,
     output reg  signed [11:0] cfg_val_max,
-    output reg  [7:0]        cfg_tmr_val
+    output reg  [7:0]        cfg_tmr_val,
+    output wire [4:0]        debug_state   // Debug: current FSM state
 );
 
     localparam S_RESET            = 5'd0;
@@ -82,6 +85,12 @@ module ctrl_fsm (
     localparam S_CFG_WAIT         = 5'd23;
     localparam S_CFG_APPLY        = 5'd24;
     localparam S_CFG_DONE         = 5'd25;
+    localparam S_SHOW_READ_WAIT   = 5'd26;  // Wait for memory read in SHOW_RESULT
+    localparam S_DISP_READ_WAIT   = 5'd27;  // Wait for memory read in DISP_OUTPUT
+    localparam S_DISP_LATCH       = 5'd28;  // Extra cycle to latch data
+    localparam S_SHOW_LATCH       = 5'd29;  // Extra cycle to latch data
+    localparam S_DISP_DELIM       = 5'd30;  // Wait for delimiter print in DISP
+    localparam S_SHOW_DELIM       = 5'd31;  // Wait for delimiter print in SHOW
 
     localparam OP_TRANSPOSE       = 3'd0;
     localparam OP_ADD             = 3'd1;
@@ -93,10 +102,13 @@ module ctrl_fsm (
     localparam [9:0] SLOT2_BASE   = 10'd64;
 
     reg [4:0] state;
+    assign debug_state = state;  // Expose state for debugging
     reg [2:0] mode_sel;
 
     reg [2:0] dim_m;
     reg [2:0] dim_n;
+    assign seg_dim_m = dim_m;  // Export for seven-segment display
+    assign seg_dim_n = dim_n;  // Export for seven-segment display
     reg signed [11:0] elements [0:24];
     reg [4:0] elem_count;
 
@@ -175,7 +187,7 @@ module ctrl_fsm (
 
                 S_MAIN_MENU: begin
                     if (btn_confirm) begin
-                        mode_sel <= sw[2:0];
+                        mode_sel <= sw[7:5];
                         state    <= S_MODE_DECODE;
                     end
                 end
@@ -278,39 +290,66 @@ module ctrl_fsm (
                     print_row <= 3'd0;
                     print_col <= 3'd0;
                     print_busy <= 1'b0;
-                    state <= S_DISP_OUTPUT;
+                    // Set first address immediately
+                    mem_addr <= SLOT0_BASE;
+                    state <= S_DISP_READ_WAIT;
                 end
 
                 S_DISP_OUTPUT: begin
-                    // Output matrix from slot 0 (current_slot)
-                    if (!print_busy) begin
-                        if (print_idx < dim_m * dim_n) begin
-                            // Set up read address
-                            mem_addr <= ({current_slot, 5'd0}) + print_idx;
-                            // Trigger print of the value
-                            start_print <= 1'b1;
-                            print_type <= 4'd2; // Signed decimal
-                            print_val <= {{20{mem_rdata[11]}}, mem_rdata}; // Sign extend
-                            print_busy <= 1'b1;
-                        end else begin
-                            state <= S_DISP_DONE;
-                        end
-                    end else if (print_done) begin
+                    // Called after printing a value. Wait for value print done.
+                    if (print_done) begin
                         print_busy <= 1'b0;
-                        print_col <= print_col + 1;
+                        
+                        // Check if we need newline (end of row)
                         if (print_col + 1 >= dim_n) begin
-                            // End of row, print newline
+                            // Print newline
                             start_print <= 1'b1;
                             print_type <= 4'd3; // Newline
-                            print_col <= 3'd0;
-                            print_row <= print_row + 1;
                         end else begin
-                            // Print space between elements
+                            // Print space
                             start_print <= 1'b1;
                             print_type <= 4'd4; // Space
                         end
-                        print_idx <= print_idx + 1;
+                        print_busy <= 1'b1;
+                        state <= S_DISP_DELIM;
                     end
+                end
+
+                S_DISP_DELIM: begin
+                    // Wait for delimiter print done
+                    if (print_done) begin
+                        print_busy <= 1'b0;
+                        print_col <= print_col + 1;
+                        print_idx <= print_idx + 1;
+                        
+                        // Handle row counter
+                        if (print_col + 1 >= dim_n) begin
+                            print_col <= 3'd0;
+                            print_row <= print_row + 1;
+                        end
+
+                        // Check if more elements to print
+                        if (print_idx + 1 < dim_m * dim_n) begin
+                            mem_addr <= SLOT0_BASE + print_idx + 1;
+                            state <= S_DISP_READ_WAIT;
+                        end else begin
+                            state <= S_DISP_DONE;
+                        end
+                    end
+                end
+                
+                S_DISP_READ_WAIT: begin
+                    // Wait one cycle for RAM access
+                    state <= S_DISP_LATCH;
+                end
+
+                S_DISP_LATCH: begin
+                    // Memory data is now valid
+                    start_print <= 1'b1;
+                    print_type <= 4'd2; // Signed decimal
+                    print_val <= {{20{mem_rdata[11]}}, mem_rdata}; // Sign extend
+                    print_busy <= 1'b1;
+                    state <= S_DISP_OUTPUT;
                 end
 
                 S_DISP_DONE: begin
@@ -318,7 +357,7 @@ module ctrl_fsm (
                 end
 
                 S_OP_SELECT_TYPE: begin
-                    case (sw[2:0])
+                    case (sw[7:5])
                         3'd0: begin op_mode <= OP_TRANSPOSE; seg_op_char <= 4'd1; end
                         3'd1: begin op_mode <= OP_ADD;       seg_op_char <= 4'd2; end
                         3'd2: begin op_mode <= OP_SCALAR;    seg_op_char <= 4'd3; end
@@ -364,36 +403,67 @@ module ctrl_fsm (
                         print_row  <= 3'd0;
                         print_col  <= 3'd0;
                         print_busy <= 1'b0;
-                        state      <= S_SHOW_RESULT;
+                        // Set first address immediately
+                        mem_addr   <= SLOT2_BASE;
+                        state      <= S_SHOW_READ_WAIT;
                     end
                 end
 
                 S_SHOW_RESULT: begin
-                    // Output result matrix (stored in SLOT2)
-                    if (!print_busy) begin
-                        if (print_idx < op_m * op_n) begin
-                            mem_addr <= SLOT2_BASE + print_idx;
-                            start_print <= 1'b1;
-                            print_type <= 4'd2; // Signed decimal
-                            print_val <= {{20{mem_rdata[11]}}, mem_rdata};
-                            print_busy <= 1'b1;
-                        end else begin
-                            state <= S_BACK_TO_MENU;
-                        end
-                    end else if (print_done) begin
+                    // Called after printing a value. Wait for value print done.
+                    if (print_done) begin
                         print_busy <= 1'b0;
-                        print_col <= print_col + 1;
+                        
+                        // Check if we need newline (end of row)
                         if (print_col + 1 >= op_n) begin
+                            // Print newline
                             start_print <= 1'b1;
                             print_type <= 4'd3; // Newline
-                            print_col <= 3'd0;
-                            print_row <= print_row + 1;
                         end else begin
+                            // Print space
                             start_print <= 1'b1;
                             print_type <= 4'd4; // Space
                         end
-                        print_idx <= print_idx + 1;
+                        print_busy <= 1'b1;
+                        state <= S_SHOW_DELIM;
                     end
+                end
+
+                S_SHOW_DELIM: begin
+                    // Wait for delimiter print done
+                    if (print_done) begin
+                        print_busy <= 1'b0;
+                        print_col <= print_col + 1;
+                        print_idx <= print_idx + 1;
+                        
+                        // Handle row counter
+                        if (print_col + 1 >= op_n) begin
+                            print_col <= 3'd0;
+                            print_row <= print_row + 1;
+                        end
+
+                        // Check if more elements to print
+                        if (print_idx + 1 < op_m * op_n) begin
+                            mem_addr <= SLOT2_BASE + print_idx + 1;
+                            state <= S_SHOW_READ_WAIT;
+                        end else begin
+                            state <= S_BACK_TO_MENU;
+                        end
+                    end
+                end
+
+                S_SHOW_READ_WAIT: begin
+                    // Wait one cycle for RAM access
+                    state <= S_SHOW_LATCH;
+                end
+
+                S_SHOW_LATCH: begin
+                    // Memory data is now valid
+                    start_print <= 1'b1;
+                    print_type <= 4'd2; // Signed decimal
+                    print_val <= {{20{mem_rdata[11]}}, mem_rdata};
+                    print_busy <= 1'b1;
+                    state <= S_SHOW_RESULT;
                 end
 
                 S_BACK_TO_MENU: begin

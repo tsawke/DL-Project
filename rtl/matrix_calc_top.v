@@ -2,15 +2,38 @@ module matrix_calc_top #(
     parameter CLK_FREQ = 100000000
 ) (
     input  wire       clk,
-    input  wire       rst_n,
+    input  wire       rst_n,        // Ego1: P15, HIGH when pressed
     input  wire       uart_rx_in,
     output wire       uart_tx_out,
     input  wire [7:0] sw,
-    input  wire [4:0] btn,
+    input  wire [4:0] btn,          // Ego1: Active HIGH when pressed
     output wire [7:0] led,
     output wire [7:0] seg_an,
     output wire [7:0] seg_seg
 );
+
+    // =========================================================================
+    // Ego1 Button Polarity
+    // Ego1 reset button S6 (P15) is ACTIVE LOW (pressed = LOW)
+    // Ego1 general buttons S0-S4 are ACTIVE HIGH (pressed = HIGH)
+    // =========================================================================
+    wire rst_n_internal = rst_n;  // No inversion needed - S6 is already active-low
+
+    // =========================================================================
+    // Button Edge Detection (Rising Edge)
+    // Convert level signals to single-cycle pulses
+    // =========================================================================
+    reg [4:0] btn_prev;
+    wire [4:0] btn_rising;
+    
+    always @(posedge clk or negedge rst_n_internal) begin
+        if (!rst_n_internal)
+            btn_prev <= 5'b0;
+        else
+            btn_prev <= btn;
+    end
+    
+    assign btn_rising = btn & ~btn_prev;  // Rising edge detection
 
     wire [7:0]  rx_data, tx_data;
     wire        rx_valid, tx_valid, tx_busy;
@@ -42,6 +65,7 @@ module matrix_calc_top #(
 
     wire        err_flag, op_run;
     wire [3:0]  s_char;
+    wire [2:0]  seg_dim_m, seg_dim_n;  // Matrix dimensions for display
 
     wire        conv_start, conv_done;
     wire        mem_we_conv, mem_re_conv;
@@ -87,14 +111,19 @@ module matrix_calc_top #(
         end
     end
 
-    assign final_raddr = mem_re_conv ? mem_raddr_conv : mem_raddr_op;
+    // Read address selection: FSM reads (display), op reads, conv reads
+    // Note: FSM uses mem_addr_fsm for both read and write
+    // When FSM is not writing (mem_we_fsm=0), it might be reading
+    assign final_raddr = mem_re_conv ? mem_raddr_conv : 
+                         (mem_we_op || std_op_start) ? mem_raddr_op : 
+                         mem_addr_fsm;  // Default to FSM address for display reads
 
     wire u_op_done;
     wire combined_op_done = (op_mode == 3'd4) ? conv_done : u_op_done;
 
     uart_rx u_rx (
         .clk(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n_internal),
         .rx(uart_rx_in),
         .rx_data(rx_data),
         .rx_valid(rx_valid)
@@ -102,7 +131,7 @@ module matrix_calc_top #(
 
     uart_tx u_tx (
         .clk(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n_internal),
         .tx_data(tx_data),
         .tx_valid(tx_valid),
         .tx(uart_tx_out),
@@ -111,7 +140,7 @@ module matrix_calc_top #(
 
     uart_cmd_parser u_par (
         .clk(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n_internal),
         .rx_data(rx_data),
         .rx_valid(rx_valid),
         .parsed_value(parsed_val),
@@ -122,7 +151,7 @@ module matrix_calc_top #(
 
     uart_display u_disp (
         .clk(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n_internal),
         .tx_busy(tx_busy),
         .tx_data(tx_data),
         .tx_valid(tx_valid),
@@ -143,14 +172,14 @@ module matrix_calc_top #(
 
     rng u_rng_src (
         .clk(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n_internal),
         .enable(rng_en),
         .random_out(rng_data)
     );
 
     rand_matrix_gen u_rgen (
         .clk(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n_internal),
         .start(rng_start),
         .rows(rng_r),
         .cols(rng_c),
@@ -165,7 +194,7 @@ module matrix_calc_top #(
 
     matrix_op u_op (
         .clk(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n_internal),
         .start(std_op_start),
         .op_type(op_mode),
         .done(u_op_done),
@@ -196,7 +225,7 @@ module matrix_calc_top #(
 
     conv2d u_conv (
         .clk(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n_internal),
         .start(conv_start),
         .done(conv_done),
         .kernel_addr_base(addr_b),
@@ -215,39 +244,47 @@ module matrix_calc_top #(
 
     countdown_timer #(.CLK_FREQ(CLK_FREQ)) u_tmr (
         .clk(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n_internal),
         .start(tmr_start),
         .init_val(cfg_tmr_val),
         .count(tmr_cnt),
         .timeout(tmr_out)
     );
 
+    // Debug: FSM state wire
+    wire [4:0] debug_fsm_state;
+
     led_driver u_led (
         .clk(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n_internal),
         .error_flag(err_flag),
         .op_running(op_run),
-        .config_mode(sw[2]),
+        .config_mode(sw[7]),
         .uart_rx_active(val_valid),
         .uart_tx_active(tx_valid),
+        .btn_confirm_debug(btn[0]),     // Debug: raw button
+        .btn_reset_debug(btn[1]),       // Debug: raw button
+        .fsm_state_debug(debug_fsm_state), // Debug: FSM state
+        .sw_debug(sw[7:5]),             // Debug: raw switch values
         .led(led)
     );
 
     seg_driver u_seg (
         .clk(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n_internal),
         .op_char_idx(s_char),
-        .countdown_val(tmr_cnt),
+        .dim_m(seg_dim_m),
+        .dim_n(seg_dim_n),
         .seg_an(seg_an),
         .seg_seg(seg_seg)
     );
 
     ctrl_fsm u_ctrl (
         .clk(clk),
-        .rst_n(rst_n),
+        .rst_n(rst_n_internal),
         .sw(sw),
-        .btn_confirm(btn[0]),
-        .btn_reset(btn[1]),
+        .btn_confirm(btn_rising[0]),  // Use edge-detected signal
+        .btn_reset(btn_rising[1]),    // Use edge-detected signal
         .parsed_val(parsed_val),
         .val_valid(val_valid),
         .is_neg(is_neg),
@@ -279,11 +316,14 @@ module matrix_calc_top #(
         .timer_timeout(tmr_out),
         .error_flag(err_flag),
         .seg_op_char(s_char),
+        .seg_dim_m(seg_dim_m),
+        .seg_dim_n(seg_dim_n),
         .op_running(op_run),
         .cfg_max_mat(cfg_max_mat),
         .cfg_val_min(cfg_val_min),
         .cfg_val_max(cfg_val_max),
-        .cfg_tmr_val(cfg_tmr_val)
+        .cfg_tmr_val(cfg_tmr_val),
+        .debug_state(debug_fsm_state)
     );
 
 endmodule
