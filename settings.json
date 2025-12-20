@@ -1,0 +1,20 @@
+{
+    "vivado": {
+        "install_path": "E:\\Xilinx\\2025.1\\Vivado",
+        "bin_path": "E:\\Xilinx\\2025.1\\Vivado\\bin",
+        "vivado_bat": "E:\\Xilinx\\2025.1\\Vivado\\bin\\vivado.bat"
+    },
+    "board": {
+        "name": "Ego1",
+        "part": "xc7a35tcsg324-1"
+    },
+    "project": {
+        "name": "matrix_calc",
+        "bitstream_path": "vivado_project\\matrix_calc_proj.runs\\impl_1\\matrix_calc_top.bit",
+        "led_test_bitstream_path": "vivado_led_test\\led_test_proj.runs\\impl_1\\led_test.bit"
+    },
+    "serial": {
+        "default_port": "COM3",
+        "baud_rate": 115200
+    }
+}

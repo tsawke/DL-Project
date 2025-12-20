@@ -1,24 +1,24 @@
 #-----------------------------------------------------------
-# Vivado v2024.2 (64-bit)
-# SW Build 5239630 on Fri Nov 08 22:35:27 MST 2024
-# IP Build 5239520 on Sun Nov 10 16:12:51 MST 2024
-# SharedData Build 5239561 on Fri Nov 08 14:39:27 MST 2024
-# Start of session at: Sat Dec 20 18:34:28 2025
-# Process ID         : 9476
-# Current directory  : G:/DL-Project/vivado_project/matrix_calc_proj.runs/synth_1
+# Vivado v2025.1 (64-bit)
+# SW Build 6140274 on Thu May 22 00:12:29 MDT 2025
+# IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+# SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+# Start of session at: Sat Dec 20 21:59:04 2025
+# Process ID         : 37860
+# Current directory  : D:/workspace/DL-Project/vivado_project/matrix_calc_proj.runs/synth_1
 # Command line       : vivado.exe -log matrix_calc_top.vds -product Vivado -mode batch -messageDb vivado.pb -notrace -source matrix_calc_top.tcl
-# Log file           : G:/DL-Project/vivado_project/matrix_calc_proj.runs/synth_1/matrix_calc_top.vds
-# Journal file       : G:/DL-Project/vivado_project/matrix_calc_proj.runs/synth_1\vivado.jou
-# Running On         : LOCAL-PC
+# Log file           : D:/workspace/DL-Project/vivado_project/matrix_calc_proj.runs/synth_1/matrix_calc_top.vds
+# Journal file       : D:/workspace/DL-Project/vivado_project/matrix_calc_proj.runs/synth_1\vivado.jou
+# Running On         : Dell-Inspiron-5518
 # Platform           : Windows Server 2016 or Windows 10
-# Operating System   : 26100
-# Processor Detail   : Intel(R) Core(TM) i7-14700K
-# CPU Frequency      : 3418 MHz
-# CPU Physical cores : 20
-# CPU Logical cores  : 28
-# Host memory        : 68422 MB
-# Swap memory        : 4294 MB
-# Total Virtual      : 72717 MB
-# Available Virtual  : 51022 MB
+# Operating System   : 19045
+# Processor Detail   : 11th Gen Intel(R) Core(TM) i5-11320H @ 3.20GHz
+# CPU Frequency      : 2496 MHz
+# CPU Physical cores : 4
+# CPU Logical cores  : 8
+# Host memory        : 16910 MB
+# Swap memory        : 27917 MB
+# Total Virtual      : 44827 MB
+# Available Virtual  : 16522 MB
 #-----------------------------------------------------------
 source matrix_calc_top.tcl -notrace

@@ -6,17 +6,24 @@ echo   LED Test - Program Ego1 FPGA
 echo =====================================================
 echo.
 
-set VIVADO_BIN=G:\Xilinx\Vivado\2024.2\bin\vivado.bat
-set BIT_FILE=vivado_led_test\led_test_proj.runs\impl_1\led_test.bit
-
-if not exist "%BIT_FILE%" (
-    echo [ERROR] Bitstream not found. Run build_led_test.bat first.
+REM Load settings from settings.json
+call "%~dp0load_settings.bat"
+if %ERRORLEVEL% NEQ 0 (
+    echo [ERROR] Failed to load settings
     pause
     exit /b 1
 )
 
+if not exist "%LED_BIT_FILE%" (
+    echo [ERROR] Bitstream not found at %LED_BIT_FILE%
+    echo Run build_led_test.bat first.
+    pause
+    exit /b 1
+)
+
+echo [INFO] Using Vivado: %VIVADO_BAT%
 echo [INFO] Programming LED test...
-"%VIVADO_BIN%" -mode batch -source program_led_test.tcl -log program_led_test_log.txt
+"%VIVADO_BAT%" -mode batch -source program_led_test.tcl -log program_led_test_log.txt
 
 echo.
 echo =====================================================

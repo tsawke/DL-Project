@@ -2,25 +2,29 @@
 echo Starting Matrix Calculator Simulation in GUI...
 
 REM ================================================================
-REM CONFIGURATION (Matches build.bat)
+REM Load settings from settings.json
 REM ================================================================
-set "VIVADO_BIN=G:\Xilinx\Vivado\2024.2\bin"
+call "%~dp0load_settings.bat"
+if %ERRORLEVEL% NEQ 0 (
+    echo [ERROR] Failed to load settings
+    pause
+    exit /b 1
+)
 
 REM Add to PATH for this session
 set "PATH=%VIVADO_BIN%;%PATH%"
-
-set "VIVADO_BAT=%VIVADO_BIN%\vivado.bat"
 
 if not exist "%VIVADO_BAT%" (
     echo.
     echo ERROR: Could not find vivado.bat at:
     echo %VIVADO_BAT%
     echo.
-    echo Please edit this file and verify the VIVADO_BIN path.
+    echo Please edit settings.json and verify the vivado paths.
     pause
     exit /b 1
 )
 
+echo [INFO] Using Vivado: %VIVADO_BAT%
 echo Launching Vivado...
 call "%VIVADO_BAT%" -mode gui -source run_sim_main.tcl
 

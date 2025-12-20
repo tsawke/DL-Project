@@ -4,7 +4,7 @@
 # Vivado(TM)
 # runme.sh: a Vivado-generated Runs Script for UNIX
 # Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
-# Copyright 2022-2024 Advanced Micro Devices, Inc. All Rights Reserved.
+# Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 # 
 
 echo "This script was generated under a different operating system."
@@ -12,9 +12,9 @@ echo "Please update the PATH and LD_LIBRARY_PATH variables below, before executi
 exit
 
 if [ -z "$PATH" ]; then
-  PATH=G:/Xilinx/Vitis/2024.2/bin;G:/Xilinx/Vivado/2024.2/ids_lite/ISE/bin/nt64;G:/Xilinx/Vivado/2024.2/ids_lite/ISE/lib/nt64:G:/Xilinx/Vivado/2024.2/bin
+  PATH=E:/Xilinx/2025.1/Vitis/bin;E:/Xilinx/2025.1/Vivado/ids_lite/ISE/bin/nt64;E:/Xilinx/2025.1/Vivado/ids_lite/ISE/lib/nt64:E:/Xilinx/2025.1/Vivado/bin
 else
-  PATH=G:/Xilinx/Vitis/2024.2/bin;G:/Xilinx/Vivado/2024.2/ids_lite/ISE/bin/nt64;G:/Xilinx/Vivado/2024.2/ids_lite/ISE/lib/nt64:G:/Xilinx/Vivado/2024.2/bin:$PATH
+  PATH=E:/Xilinx/2025.1/Vitis/bin;E:/Xilinx/2025.1/Vivado/ids_lite/ISE/bin/nt64;E:/Xilinx/2025.1/Vivado/ids_lite/ISE/lib/nt64:E:/Xilinx/2025.1/Vivado/bin:$PATH
 fi
 export PATH
 
@@ -25,7 +25,7 @@ else
 fi
 export LD_LIBRARY_PATH
 
-HD_PWD='G:/DL-Project/vivado_project/matrix_calc_proj.runs/synth_1'
+HD_PWD='D:/workspace/DL-Project/vivado_project/matrix_calc_proj.runs/synth_1'
 cd "$HD_PWD"
 
 HD_LOG=runme.log

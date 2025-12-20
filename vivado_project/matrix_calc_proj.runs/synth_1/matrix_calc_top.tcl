@@ -4,7 +4,7 @@
 
 set TIME_start [clock seconds] 
 namespace eval ::optrace {
-  variable script "G:/DL-Project/vivado_project/matrix_calc_proj.runs/synth_1/matrix_calc_top.tcl"
+  variable script "D:/workspace/DL-Project/vivado_project/matrix_calc_proj.runs/synth_1/matrix_calc_top.tcl"
   variable category "vivado_synth"
 }
 
@@ -56,35 +56,36 @@ if {$::dispatch::connected} {
 }
 
 OPTRACE "synth_1" START { ROLLUP_AUTO }
+set_param general.usePosixSpawnForFork 1
 OPTRACE "Creating in-memory project" START { }
 create_project -in_memory -part xc7a35tcsg324-1
 
 set_param project.singleFileAddWarning.threshold 0
 set_param project.compositeFile.enableAutoGeneration 0
 set_param synth.vivado.isSynthRun true
-set_property webtalk.parent_dir G:/DL-Project/vivado_project/matrix_calc_proj.cache/wt [current_project]
-set_property parent.project_path G:/DL-Project/vivado_project/matrix_calc_proj.xpr [current_project]
+set_property webtalk.parent_dir D:/workspace/DL-Project/vivado_project/matrix_calc_proj.cache/wt [current_project]
+set_property parent.project_path D:/workspace/DL-Project/vivado_project/matrix_calc_proj.xpr [current_project]
 set_property default_lib xil_defaultlib [current_project]
 set_property target_language Verilog [current_project]
 set_property ip_cache_permissions {read write} [current_project]
 OPTRACE "Creating in-memory project" END { }
 OPTRACE "Adding files" START { }
 read_verilog -library xil_defaultlib {
-  G:/DL-Project/rtl/conv2d.v
-  G:/DL-Project/rtl/countdown_timer.v
-  G:/DL-Project/rtl/ctrl_fsm.v
-  G:/DL-Project/rtl/input_image_rom.v
-  G:/DL-Project/rtl/led_driver.v
-  G:/DL-Project/rtl/matrix_mem.v
-  G:/DL-Project/rtl/matrix_op.v
-  G:/DL-Project/rtl/rand_matrix_gen.v
-  G:/DL-Project/rtl/rng.v
-  G:/DL-Project/rtl/seg_driver.v
-  G:/DL-Project/rtl/uart_cmd_parser.v
-  G:/DL-Project/rtl/uart_display.v
-  G:/DL-Project/rtl/uart_rx.v
-  G:/DL-Project/rtl/uart_tx.v
-  G:/DL-Project/rtl/matrix_calc_top.v
+  D:/workspace/DL-Project/rtl/conv2d.v
+  D:/workspace/DL-Project/rtl/countdown_timer.v
+  D:/workspace/DL-Project/rtl/ctrl_fsm.v
+  D:/workspace/DL-Project/rtl/input_image_rom.v
+  D:/workspace/DL-Project/rtl/led_driver.v
+  D:/workspace/DL-Project/rtl/matrix_mem.v
+  D:/workspace/DL-Project/rtl/matrix_op.v
+  D:/workspace/DL-Project/rtl/rand_matrix_gen.v
+  D:/workspace/DL-Project/rtl/rng.v
+  D:/workspace/DL-Project/rtl/seg_driver.v
+  D:/workspace/DL-Project/rtl/uart_cmd_parser.v
+  D:/workspace/DL-Project/rtl/uart_display.v
+  D:/workspace/DL-Project/rtl/uart_rx.v
+  D:/workspace/DL-Project/rtl/uart_tx.v
+  D:/workspace/DL-Project/rtl/matrix_calc_top.v
 }
 OPTRACE "Adding files" END { }
 # Mark all dcp files as not used in implementation to prevent them from being
@@ -95,8 +96,8 @@ OPTRACE "Adding files" END { }
 foreach dcp [get_files -quiet -all -filter file_type=="Design\ Checkpoint"] {
   set_property used_in_implementation false $dcp
 }
-read_xdc G:/DL-Project/constraints.xdc
-set_property used_in_implementation false [get_files G:/DL-Project/constraints.xdc]
+read_xdc D:/workspace/DL-Project/constraints.xdc
+set_property used_in_implementation false [get_files D:/workspace/DL-Project/constraints.xdc]
 
 set_param ips.enableIPCacheLiteLoad 1
 close [open __synthesis_is_running__ w]

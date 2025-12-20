@@ -8,16 +8,18 @@ echo   Matrix Calculator - Program Ego1 FPGA
 echo =====================================================
 echo.
 
-REM Set Vivado path
-set VIVADO_BIN=G:\Xilinx\Vivado\2024.2\bin\vivado.bat
-
-REM Bitstream file path
-set BIT_FILE=vivado_project\matrix_calc_proj.runs\impl_1\matrix_calc_top.bit
+REM Load settings from settings.json
+call "%~dp0load_settings.bat"
+if %ERRORLEVEL% NEQ 0 (
+    echo [ERROR] Failed to load settings
+    pause
+    exit /b 1
+)
 
 REM Check if Vivado exists
-if not exist "%VIVADO_BIN%" (
-    echo [ERROR] Vivado not found at %VIVADO_BIN%
-    echo Please modify VIVADO_BIN in this script.
+if not exist "%VIVADO_BAT%" (
+    echo [ERROR] Vivado not found at %VIVADO_BAT%
+    echo Please modify vivado.vivado_bat in settings.json.
     pause
     exit /b 1
 )
@@ -32,12 +34,13 @@ if not exist "%BIT_FILE%" (
     exit /b 1
 )
 
+echo [INFO] Using Vivado: %VIVADO_BAT%
 echo [INFO] Found bitstream: %BIT_FILE%
 echo [INFO] Connecting to Ego1 board and programming...
 echo.
 
 REM Run Vivado with programming TCL script
-"%VIVADO_BIN%" -mode batch -source program_fpga.tcl -log program_log.txt
+"%VIVADO_BAT%" -mode batch -source program_fpga.tcl -log program_log.txt
 
 if %ERRORLEVEL% EQU 0 (
     echo.

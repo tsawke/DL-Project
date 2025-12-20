@@ -116,10 +116,11 @@ module ctrl_fsm (
     reg [1:0] gen_param_idx;
     
     // Display/Print state
-    reg [4:0] print_idx;   // Index for printing matrix elements
-    reg [2:0] print_row;
-    reg [2:0] print_col;
+    reg [6:0] print_idx;   // Index for printing matrix elements (7 bits for conv 8x10=80)
+    reg [3:0] print_row;   // 4 bits for conv output rows (up to 8)
+    reg [3:0] print_col;   // 4 bits for conv output cols (up to 10)
     reg       print_busy;  // Waiting for print_done
+    reg       is_conv;     // Flag for convolution mode (8x10 output)
 
     // Config buffering
     reg [1:0] cfg_idx;
@@ -158,10 +159,11 @@ module ctrl_fsm (
             gen_param_idx<= 2'd0;
             
             // Print state defaults
-            print_idx    <= 5'd0;
-            print_row    <= 3'd0;
-            print_col    <= 3'd0;
+            print_idx    <= 7'd0;
+            print_row    <= 4'd0;
+            print_col    <= 4'd0;
             print_busy   <= 1'b0;
+            is_conv      <= 1'b0;
             
             // Config Defaults
             cfg_max_mat  <= 4'd2;
@@ -259,10 +261,12 @@ module ctrl_fsm (
                         case (gen_param_idx)
                             2'd0: begin
                                 rng_rows      <= parsed_val[2:0];
+                                dim_m         <= parsed_val[2:0];  // Update display
                                 gen_param_idx <= 2'd1;
                             end
                             2'd1: begin
                                 rng_cols      <= parsed_val[2:0];
+                                dim_n         <= parsed_val[2:0];  // Update display
                                 gen_param_idx <= 2'd2;
                             end
                             2'd2: begin
@@ -324,7 +328,7 @@ module ctrl_fsm (
                         
                         // Handle row counter
                         if (print_col + 1 >= dim_n) begin
-                            print_col <= 3'd0;
+                            print_col <= 4'd0;
                             print_row <= print_row + 1;
                         end
 
@@ -384,8 +388,18 @@ module ctrl_fsm (
                 end
 
                 S_OP_CHECK: begin
-                    op_m <= dim_m;
-                    op_n <= dim_n;
+                    // For convolution, output size is 8x10 (fixed)
+                    // For other ops, output size is dim_m x dim_n
+                    if (op_mode == 3'd4) begin
+                        // Convolution: output is 8x10, use flag
+                        is_conv <= 1'b1;
+                        op_m <= dim_m;  // Keep original for other purposes
+                        op_n <= dim_n;
+                    end else begin
+                        is_conv <= 1'b0;
+                        op_m <= dim_m;
+                        op_n <= dim_n;
+                    end
                     op_p <= dim_n;
                     addr_a <= SLOT0_BASE;
                     addr_b <= SLOT1_BASE;
@@ -400,9 +414,9 @@ module ctrl_fsm (
                         op_running <= 1'b0;
                         op_start   <= 1'b0; // Release control of memory address mux
                         // Initialize print state for result output
-                        print_idx  <= 5'd0;
-                        print_row  <= 3'd0;
-                        print_col  <= 3'd0;
+                        print_idx  <= 7'd0;
+                        print_row  <= 4'd0;
+                        print_col  <= 4'd0;
                         print_busy <= 1'b0;
                         // Set first address immediately
                         mem_addr   <= SLOT2_BASE;
@@ -416,14 +430,23 @@ module ctrl_fsm (
                         print_busy <= 1'b0;
                         
                         // Check if we need newline (end of row)
-                        if (print_col + 1 >= op_n) begin
-                            // Print newline
-                            start_print <= 1'b1;
-                            print_type <= 4'd3; // Newline
+                        // Conv: 10 cols, others: op_n cols
+                        if (is_conv) begin
+                            if (print_col >= 4'd9) begin
+                                start_print <= 1'b1;
+                                print_type <= 4'd3; // Newline
+                            end else begin
+                                start_print <= 1'b1;
+                                print_type <= 4'd4; // Space
+                            end
                         end else begin
-                            // Print space
-                            start_print <= 1'b1;
-                            print_type <= 4'd4; // Space
+                            if (print_col + 1 >= {1'b0, op_n}) begin
+                                start_print <= 1'b1;
+                                print_type <= 4'd3; // Newline
+                            end else begin
+                                start_print <= 1'b1;
+                                print_type <= 4'd4; // Space
+                            end
                         end
                         print_busy <= 1'b1;
                         state <= S_SHOW_DELIM;
@@ -438,17 +461,30 @@ module ctrl_fsm (
                         print_idx <= print_idx + 1;
                         
                         // Handle row counter
-                        if (print_col + 1 >= op_n) begin
-                            print_col <= 3'd0;
-                            print_row <= print_row + 1;
-                        end
-
-                        // Check if more elements to print
-                        if (print_idx + 1 < op_m * op_n) begin
-                            mem_addr <= SLOT2_BASE + print_idx + 1;
-                            state <= S_SHOW_READ_WAIT;
+                        if (is_conv) begin
+                            if (print_col >= 4'd9) begin
+                                print_col <= 4'd0;
+                                print_row <= print_row + 1;
+                            end
+                            // Check if more elements to print (80 total)
+                            if (print_idx < 7'd79) begin
+                                mem_addr <= SLOT2_BASE + print_idx + 1;
+                                state <= S_SHOW_READ_WAIT;
+                            end else begin
+                                state <= S_BACK_TO_MENU;
+                            end
                         end else begin
-                            state <= S_BACK_TO_MENU;
+                            if (print_col + 1 >= {1'b0, op_n}) begin
+                                print_col <= 4'd0;
+                                print_row <= print_row + 1;
+                            end
+                            // Check if more elements to print
+                            if (print_idx + 1 < op_m * op_n) begin
+                                mem_addr <= SLOT2_BASE + print_idx + 1;
+                                state <= S_SHOW_READ_WAIT;
+                            end else begin
+                                state <= S_BACK_TO_MENU;
+                            end
                         end
                     end
                 end

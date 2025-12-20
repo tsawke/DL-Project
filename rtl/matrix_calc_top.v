@@ -45,7 +45,7 @@ module matrix_calc_top #(
     wire [3:0]  print_type;
     wire [31:0] print_val;
 
-    wire        mem_we_fsm, mem_we_rng, mem_we_op;
+    wire        mem_we_fsm, mem_we_rng, mem_we_op, mem_re_op;
     wire [9:0]  mem_addr_fsm, mem_addr_rng, mem_raddr_op, mem_waddr_op;
     wire signed [11:0] mem_wdata_fsm, mem_wdata_rng, mem_wdata_op, mem_rdata;
 
@@ -114,8 +114,9 @@ module matrix_calc_top #(
     // Read address selection: FSM reads (display), op reads, conv reads
     // Note: FSM uses mem_addr_fsm for both read and write
     // When FSM is not writing (mem_we_fsm=0), it might be reading
+    // FIX: Use mem_re_op to select op read address during matrix operations
     assign final_raddr = mem_re_conv ? mem_raddr_conv : 
-                         (mem_we_op || std_op_start) ? mem_raddr_op : 
+                         (mem_we_op || mem_re_op) ? mem_raddr_op : 
                          mem_addr_fsm;  // Default to FSM address for display reads
 
     wire u_op_done;
@@ -202,7 +203,7 @@ module matrix_calc_top #(
         .n_dim(op_n),
         .p_dim(op_p),
         .scalar_val(op_scalar),
-        .mem_re(),
+        .mem_re(mem_re_op),
         .mem_raddr(mem_raddr_op),
         .mem_rdata(mem_rdata),
         .mem_we(mem_we_op),

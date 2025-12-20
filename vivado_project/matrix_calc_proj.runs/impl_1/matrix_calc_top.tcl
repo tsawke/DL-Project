@@ -1,5 +1,5 @@
 namespace eval ::optrace {
-  variable script "G:/DL-Project/vivado_project/matrix_calc_proj.runs/impl_1/matrix_calc_top.tcl"
+  variable script "D:/workspace/DL-Project/vivado_project/matrix_calc_proj.runs/impl_1/matrix_calc_top.tcl"
   variable category "vivado_impl"
 }
 
@@ -105,10 +105,11 @@ start_step write_bitstream
 set ACTIVE_STEP write_bitstream
 set rc [catch {
   create_msg_db write_bitstream.pb
-  set_param chipscope.maxJobs 7
+  set_param chipscope.maxJobs 2
+  set_param general.usePosixSpawnForFork 1
   set_param runs.launchOptions { -jobs 1  }
   open_checkpoint matrix_calc_top_routed.dcp
-  set_property webtalk.parent_dir G:/DL-Project/vivado_project/matrix_calc_proj.cache/wt [current_project]
+  set_property webtalk.parent_dir D:/workspace/DL-Project/vivado_project/matrix_calc_proj.cache/wt [current_project]
 set_property TOP matrix_calc_top [current_fileset]
 OPTRACE "read constraints: write_bitstream" START { }
 OPTRACE "read constraints: write_bitstream" END { }
