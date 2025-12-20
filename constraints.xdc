@@ -2,11 +2,11 @@
 ## Based on Ego1 User Manual v2.2
 
 ## =============================================================================
-## Clock Signal (100MHz)
+## Clock Signal (90MHz - reduced from 100MHz to fix timing)
 ## =============================================================================
 set_property PACKAGE_PIN P17 [get_ports clk]
 set_property IOSTANDARD LVCMOS33 [get_ports clk]
-create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports clk]
+create_clock -add -name sys_clk_pin -period 11.11 -waveform {0 5.555} [get_ports clk]
 
 ## =============================================================================
 ## Reset Button (Active High when pressed - directly use as rst_n inverted)

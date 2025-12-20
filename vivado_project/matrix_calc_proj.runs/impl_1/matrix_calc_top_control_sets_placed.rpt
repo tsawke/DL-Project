@@ -1,7 +1,7 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 ---------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2025.1 (win64) Build 6140274 Thu May 22 00:12:29 MDT 2025
-| Date         : Sat Dec 20 22:03:29 2025
+| Date         : Sun Dec 21 04:27:14 2025
 | Host         : Dell-Inspiron-5518 running 64-bit major release  (build 9200)
 | Command      : report_control_sets -verbose -file matrix_calc_top_control_sets_placed.rpt
 | Design       : matrix_calc_top
@@ -23,11 +23,11 @@ Table of Contents
 +----------------------------------------------------------+-------+
 |                          Status                          | Count |
 +----------------------------------------------------------+-------+
-| Total control sets                                       |    91 |
-|    Minimum number of control sets                        |    91 |
+| Total control sets                                       |   125 |
+|    Minimum number of control sets                        |   125 |
 |    Addition due to synthesis replication                 |     0 |
 |    Addition due to physical synthesis replication        |     0 |
-| Unused register locations in slices containing registers |   314 |
+| Unused register locations in slices containing registers |   412 |
 +----------------------------------------------------------+-------+
 * Control sets can be merged at opt_design using control_set_merge or merge_equivalent_drivers
 ** Run report_qor_suggestions for automated merging and remapping suggestions
@@ -39,14 +39,14 @@ Table of Contents
 +--------------------+-------+
 |       Fanout       | Count |
 +--------------------+-------+
-| Total control sets |    91 |
+| Total control sets |   125 |
 | >= 0 to < 4        |     1 |
-| >= 4 to < 6        |    24 |
-| >= 6 to < 8        |     3 |
-| >= 8 to < 10       |     9 |
-| >= 10 to < 12      |     4 |
-| >= 12 to < 14      |    42 |
-| >= 14 to < 16      |     0 |
+| >= 4 to < 6        |    23 |
+| >= 6 to < 8        |     6 |
+| >= 8 to < 10       |    13 |
+| >= 10 to < 12      |     3 |
+| >= 12 to < 14      |    69 |
+| >= 14 to < 16      |     2 |
 | >= 16              |     8 |
 +--------------------+-------+
 * Control sets can be remapped at either synth_design or opt_design
@@ -58,112 +58,146 @@ Table of Contents
 +--------------+-----------------------+------------------------+-----------------+--------------+
 | Clock Enable | Synchronous Set/Reset | Asynchronous Set/Reset | Total Registers | Total Slices |
 +--------------+-----------------------+------------------------+-----------------+--------------+
-| No           | No                    | No                     |              11 |            7 |
-| No           | No                    | Yes                    |             118 |           55 |
+| No           | No                    | No                     |              13 |            7 |
+| No           | No                    | Yes                    |             124 |           56 |
 | No           | Yes                   | No                     |               0 |            0 |
-| Yes          | No                    | No                     |             502 |          144 |
-| Yes          | No                    | Yes                    |             399 |          148 |
-| Yes          | Yes                   | No                     |              16 |            4 |
+| Yes          | No                    | No                     |             531 |          162 |
+| Yes          | No                    | Yes                    |             472 |          161 |
+| Yes          | Yes                   | No                     |             304 |           89 |
 +--------------+-----------------------+------------------------+-----------------+--------------+
 
 
 4. Detailed Control Set Information
 -----------------------------------
 
-+----------------+--------------------------------------+-----------------------------+------------------+----------------+--------------+
-|  Clock Signal  |             Enable Signal            |       Set/Reset Signal      | Slice Load Count | Bel Load Count | Bels / Slice |
-+----------------+--------------------------------------+-----------------------------+------------------+----------------+--------------+
-|  clk_IBUF_BUFG | u_ctrl/mode_sel[2]_i_1_n_0           |                             |                1 |              3 |         3.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[6][3]_i_1_n_0          |                             |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[8][3]_i_1_n_0          |                             |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_ctrl/FSM_onehot_state_reg_n_0_[27] | u_disp/rst_n                |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[11][3]_i_1_n_0         |                             |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[14][3]_i_1_n_0         |                             |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[12][3]_i_1_n_0         |                             |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[2][3]_i_2_n_0          | u_disp/buffer[2][3]_i_1_n_0 |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_conv/out_c[3]_i_1_n_0              | u_disp/rst_n                |                2 |              4 |         2.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[10][3]_i_1_n_0         |                             |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_conv/state[3]_i_1_n_0              | u_disp/rst_n                |                2 |              4 |         2.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[13][3]_i_1_n_0         |                             |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[3][3]_i_2_n_0          | u_disp/buffer[3][3]_i_1_n_0 |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_ctrl/next_max_mat[3]_i_1_n_0       |                             |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[15][3]_i_1_n_0         |                             |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[9][3]_i_1_n_0          |                             |                2 |              4 |         2.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[7][3]_i_1_n_0          |                             |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_conv/k_cnt[3]_i_1_n_0              | u_disp/rst_n                |                2 |              4 |         2.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[5][3]_i_2_n_0          | u_disp/buffer[5][3]_i_1_n_0 |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[4][3]_i_2_n_0          | u_disp/buffer[4][3]_i_1_n_0 |                1 |              4 |         4.00 |
-|  clk_IBUF_BUFG | u_rx/FSM_onehot_state[4]_i_1_n_0     | u_disp/rst_n                |                2 |              5 |         2.50 |
-|  clk_IBUF_BUFG | u_ctrl/elem_count                    | u_disp/rst_n                |                2 |              5 |         2.50 |
-|  clk_IBUF_BUFG | u_disp/print_idx[4]_i_1_n_0          | u_disp/rst_n                |                3 |              5 |         1.67 |
-|  clk_IBUF_BUFG | u_conv/mem_raddr[5]_i_1__0_n_0       | u_disp/rst_n                |                2 |              5 |         2.50 |
-|  clk_IBUF_BUFG | u_disp/buf_len[4]_i_1_n_0            | u_disp/rst_n                |                2 |              5 |         2.50 |
-|  clk_IBUF_BUFG | u_disp/iter[5]_i_1_n_0               | u_disp/rst_n                |                2 |              6 |         3.00 |
-|  clk_IBUF_BUFG | u_disp/buffer[1][5]_i_1_n_0          |                             |                3 |              6 |         2.00 |
-|  clk_IBUF_BUFG | u_ctrl/FSM_onehot_state_reg_n_0_[19] | u_disp/rst_n                |                3 |              7 |         2.33 |
-|  clk_IBUF_BUFG | u_op/mem_raddr[7]_i_1_n_0            | u_disp/rst_n                |                6 |              8 |         1.33 |
-|  clk_IBUF_BUFG | u_tx/tx_data_r[7]_i_1_n_0            | u_disp/rst_n                |                2 |              8 |         4.00 |
-|  clk_IBUF_BUFG | u_rgen/E[0]                          | u_disp/rst_n                |                1 |              8 |         8.00 |
-|  clk_IBUF_BUFG | u_conv/rom_row[3]_i_1_n_0            | u_disp/rst_n                |                3 |              8 |         2.67 |
-|  clk_IBUF_BUFG | u_rx/rx_data[7]_i_1_n_0              | u_disp/rst_n                |                3 |              8 |         2.67 |
-|  clk_IBUF_BUFG | u_disp/tx_data[7]_i_1_n_0            | u_disp/rst_n                |                6 |              8 |         1.33 |
-|  clk_IBUF_BUFG | u_disp/buffer[0][7]_i_1_n_0          |                             |                2 |              8 |         4.00 |
-|  clk_IBUF_BUFG | u_op/cur_op                          | u_disp/rst_n                |                4 |              9 |         2.25 |
-|  clk_IBUF_BUFG | u_ctrl/mem_addr[9]_i_1_n_0           |                             |                5 |              9 |         1.80 |
-|  clk_IBUF_BUFG |                                      |                             |                7 |             11 |         1.57 |
-|  clk_IBUF_BUFG | u_ctrl/print_idx                     | u_disp/rst_n                |                4 |             11 |         2.75 |
-|  clk_IBUF_BUFG | u_rgen/FSM_onehot_state_reg[1]_0     | u_disp/rst_n                |                5 |             11 |         2.20 |
-|  clk_IBUF_BUFG | u_tx/state__0[2]                     | u_disp/rst_n                |                5 |             11 |         2.20 |
-|  clk_IBUF_BUFG | u_ctrl/elements[24][11]_i_1_n_0      |                             |                3 |             12 |         4.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[12][11]_i_1_n_0      |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[14][11]_i_1_n_0      |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[16][11]_i_1_n_0      |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[17][11]_i_1_n_0      |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[13][11]_i_1_n_0      |                             |                4 |             12 |         3.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[15][11]_i_1_n_0      |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[0][11]_i_1_n_0       |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_conv/acc[11]_i_1__0_n_0            | u_disp/rst_n                |                4 |             12 |         3.00 |
-|  clk_IBUF_BUFG | u_conv/kernel[4][11]_i_1_n_0         |                             |                5 |             12 |         2.40 |
-|  clk_IBUF_BUFG | u_op/b_val[11]_i_1_n_0               | u_disp/rst_n                |                3 |             12 |         4.00 |
-|  clk_IBUF_BUFG | u_conv/kernel[6][11]_i_1_n_0         |                             |                3 |             12 |         4.00 |
-|  clk_IBUF_BUFG | u_conv/kernel[0][11]_i_1_n_0         |                             |                3 |             12 |         4.00 |
-|  clk_IBUF_BUFG | u_conv/kernel[2][11]_i_1_n_0         |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_conv/kernel[1][11]_i_1_n_0         |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_conv/kernel[3][11]_i_1_n_0         |                             |                4 |             12 |         3.00 |
-|  clk_IBUF_BUFG | u_conv/kernel[5][11]_i_1_n_0         |                             |                4 |             12 |         3.00 |
-|  clk_IBUF_BUFG | u_ctrl/print_val[31]_i_1_n_0         |                             |                3 |             12 |         4.00 |
-|  clk_IBUF_BUFG | u_conv/kernel[8][11]_i_1_n_0         |                             |                5 |             12 |         2.40 |
-|  clk_IBUF_BUFG | u_conv/kernel[7][11]_i_1_n_0         |                             |                3 |             12 |         4.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[7][11]_i_1_n_0       |                             |                7 |             12 |         1.71 |
-|  clk_IBUF_BUFG | u_ctrl/elements[10][11]_i_1_n_0      |                             |                5 |             12 |         2.40 |
-|  clk_IBUF_BUFG | u_op/a_val                           | u_disp/rst_n                |                4 |             12 |         3.00 |
-|  clk_IBUF_BUFG | u_ctrl/mem_wdata[11]_i_1__0_n_0      |                             |               12 |             12 |         1.00 |
-|  clk_IBUF_BUFG | u_par/parsed_value[11]_i_1_n_0       | u_disp/rst_n                |                3 |             12 |         4.00 |
-|  clk_IBUF_BUFG | u_ctrl/op_scalar[11]_i_1_n_0         | u_disp/rst_n                |                5 |             12 |         2.40 |
-|  clk_IBUF_BUFG | u_ctrl/elements[22][11]_i_1_n_0      |                             |                4 |             12 |         3.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[8][11]_i_1_n_0       |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[9][11]_i_1_n_0       |                             |                3 |             12 |         4.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[5][11]_i_1_n_0       |                             |                3 |             12 |         4.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[21][11]_i_1_n_0      |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[20][11]_i_1_n_0      |                             |                3 |             12 |         4.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[18][11]_i_1_n_0      |                             |                5 |             12 |         2.40 |
-|  clk_IBUF_BUFG | u_ctrl/elements[6][11]_i_1_n_0       |                             |                4 |             12 |         3.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[11][11]_i_1_n_0      |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[1][11]_i_1_n_0       |                             |                3 |             12 |         4.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[2][11]_i_1_n_0       |                             |                3 |             12 |         4.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[4][11]_i_1_n_0       |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[23][11]_i_1_n_0      |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[3][11]_i_1_n_0       |                             |                2 |             12 |         6.00 |
-|  clk_IBUF_BUFG | u_ctrl/elements[19][11]_i_1_n_0      |                             |                4 |             12 |         3.00 |
-|  clk_IBUF_BUFG | u_rx/E[0]                            | u_disp/rst_n                |                5 |             13 |         2.60 |
-|  clk_IBUF_BUFG | u_rx/clk_count                       | u_disp/rst_n                |                7 |             16 |         2.29 |
-|  clk_IBUF_BUFG | u_op/mem_waddr[7]_i_1_n_0            | u_disp/rst_n                |                5 |             20 |         4.00 |
-|  clk_IBUF_BUFG | u_conv/mem_we1_out                   | u_disp/rst_n                |                8 |             21 |         2.62 |
-|  clk_IBUF_BUFG | u_op/acc[23]_i_1_n_0                 | u_disp/rst_n                |                4 |             24 |         6.00 |
-|  clk_IBUF_BUFG | u_ctrl/FSM_onehot_state[28]_i_1_n_0  | u_disp/rst_n                |                8 |             29 |         3.62 |
-|  clk_IBUF_BUFG | u_disp/bin_scratch[31]_i_1_n_0       | u_disp/rst_n                |               20 |             32 |         1.60 |
-|  clk_IBUF_BUFG | u_disp/bcd_scratch[39]_i_1_n_0       | u_disp/rst_n                |               10 |             40 |         4.00 |
-|  clk_IBUF_BUFG |                                      | u_disp/rst_n                |               55 |            118 |         2.15 |
-+----------------+--------------------------------------+-----------------------------+------------------+----------------+--------------+
++----------------+-------------------------------------+---------------------------------+------------------+----------------+--------------+
+|  Clock Signal  |            Enable Signal            |         Set/Reset Signal        | Slice Load Count | Bel Load Count | Bels / Slice |
++----------------+-------------------------------------+---------------------------------+------------------+----------------+--------------+
+|  clk_IBUF_BUFG | u_ctrl/mode_sel                     |                                 |                1 |              3 |         3.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[14][3]_i_1_n_0        |                                 |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_conv/state[3]_i_1_n_0             | u_ctrl/rst_n                    |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_conv/out_c[3]_i_1_n_0             | u_ctrl/rst_n                    |                2 |              4 |         2.00 |
+|  clk_IBUF_BUFG | u_conv/k_cnt[3]_i_1_n_0             | u_ctrl/rst_n                    |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[12][3]_i_1_n_0        |                                 |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/print_val[7]_i_1_n_0         | u_ctrl/print_val[31]_i_1_n_0    |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/cfg_idx                      | u_ctrl/rst_n                    |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/next_max_mat[3]_i_1_n_0      |                                 |                2 |              4 |         2.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[11][3]_i_1_n_0        |                                 |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[13][3]_i_1_n_0        |                                 |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[10][3]_i_1_n_0        |                                 |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[15][3]_i_1_n_0        |                                 |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[6][3]_i_1_n_0         |                                 |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[7][3]_i_1_n_0         |                                 |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[9][3]_i_1_n_0         |                                 |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[8][3]_i_1_n_0         |                                 |                1 |              4 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/elem_count                   | u_ctrl/rst_n                    |                3 |              5 |         1.67 |
+|  clk_IBUF_BUFG | u_conv/mem_raddr[5]_i_1__0_n_0      | u_ctrl/rst_n                    |                2 |              5 |         2.50 |
+|  clk_IBUF_BUFG | u_disp/buffer[3][4]_i_1_n_0         |                                 |                2 |              5 |         2.50 |
+|  clk_IBUF_BUFG | u_disp/buf_len[4]_i_1_n_0           | u_ctrl/rst_n                    |                2 |              5 |         2.50 |
+|  clk_IBUF_BUFG | u_ctrl/state[4]_i_1_n_0             | u_ctrl/rst_n                    |                4 |              5 |         1.25 |
+|  clk_IBUF_BUFG | u_disp/print_idx[4]_i_1_n_0         | u_ctrl/rst_n                    |                1 |              5 |         5.00 |
+|  clk_IBUF_BUFG | u_rx/FSM_onehot_state[4]_i_1_n_0    | u_ctrl/rst_n                    |                2 |              5 |         2.50 |
+|  clk_IBUF_BUFG | u_ctrl/line_started                 | u_ctrl/rst_n                    |                2 |              6 |         3.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[1][5]_i_1_n_0         |                                 |                2 |              6 |         3.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[5][5]_i_1_n_0         |                                 |                3 |              6 |         2.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[4][5]_i_1_n_0         |                                 |                3 |              6 |         2.00 |
+|  clk_IBUF_BUFG | u_disp/iter[5]_i_1_n_0              | u_ctrl/rst_n                    |                3 |              6 |         2.00 |
+|  clk_IBUF_BUFG | u_ctrl/op_m[2]_i_1_n_0              | u_ctrl/rst_n                    |                4 |              7 |         1.75 |
+|  clk_IBUF_BUFG | u_op/mem_raddr[7]_i_1_n_0           | u_ctrl/rst_n                    |                6 |              8 |         1.33 |
+|  clk_IBUF_BUFG | u_rgen/E[0]                         | u_ctrl/rst_n                    |                2 |              8 |         4.00 |
+|  clk_IBUF_BUFG | u_disp/buffer[0][7]_i_1_n_0         |                                 |                4 |              8 |         2.00 |
+|  clk_IBUF_BUFG | u_ctrl/next_tmr_val                 |                                 |                4 |              8 |         2.00 |
+|  clk_IBUF_BUFG | u_conv/rom_row[3]_i_1_n_0           | u_ctrl/rst_n                    |                2 |              8 |         4.00 |
+|  clk_IBUF_BUFG | u_tmr/count[7]_i_1_n_0              | u_ctrl/rst_n                    |                3 |              8 |         2.67 |
+|  clk_IBUF_BUFG | u_ctrl/print_val[7]_i_1_n_0         |                                 |                3 |              8 |         2.67 |
+|  clk_IBUF_BUFG | u_ctrl/next_matrix_id[7]_i_1_n_0    | u_ctrl/rst_n                    |                2 |              8 |         4.00 |
+|  clk_IBUF_BUFG | u_disp/tx_data[7]_i_1_n_0           | u_ctrl/rst_n                    |                3 |              8 |         2.67 |
+|  clk_IBUF_BUFG | u_disp/buffer[2][7]_i_1_n_0         |                                 |                2 |              8 |         4.00 |
+|  clk_IBUF_BUFG | u_rx/rx_data[7]_i_1_n_0             | u_ctrl/rst_n                    |                1 |              8 |         8.00 |
+|  clk_IBUF_BUFG | u_tx/tx_data_r[7]_i_1_n_0           | u_ctrl/rst_n                    |                2 |              8 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/mem_addr[9]_i_1_n_0          |                                 |                5 |              9 |         1.80 |
+|  clk_IBUF_BUFG | u_rgen/FSM_onehot_state_reg[1]_0    | u_ctrl/rst_n                    |                7 |             11 |         1.57 |
+|  clk_IBUF_BUFG | u_ctrl/print_idx                    | u_ctrl/rst_n                    |                4 |             11 |         2.75 |
+|  clk_IBUF_BUFG | u_tx/state__0[2]                    | u_ctrl/rst_n                    |                5 |             11 |         2.20 |
+|  clk_IBUF_BUFG | u_ctrl/elements[24][11]_i_2_n_0     | u_ctrl/elements[24][11]_i_1_n_0 |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[4][11]_i_2_n_0      | u_ctrl/elements[4][11]_i_1_n_0  |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[23][11]_i_2_n_0     | u_ctrl/elements[23][11]_i_1_n_0 |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[7][11]_i_2_n_0      | u_ctrl/elements[7][11]_i_1_n_0  |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[8][11]_i_2_n_0      | u_ctrl/elements[8][11]_i_1_n_0  |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[9][11]_i_2_n_0      | u_ctrl/elements[9][11]_i_1_n_0  |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[6][11]_i_2_n_0      | u_ctrl/elements[6][11]_i_1_n_0  |                5 |             12 |         2.40 |
+|  clk_IBUF_BUFG | u_ctrl/elements[5][11]_i_2_n_0      | u_ctrl/elements[5][11]_i_1_n_0  |                6 |             12 |         2.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[19][11]_i_1_n_0 |                                 |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[25][11]_i_1_n_0 |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[13][11]_i_1_n_0 |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[23][11]_i_1_n_0 |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[4][11]_i_1_n_0  |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[11][11]_i_1_n_0 |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[12][11]_i_1_n_0 |                                 |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[14][11]_i_1_n_0 |                                 |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[22][11]_i_1_n_0 |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[17][11]_i_1_n_0 |                                 |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[21][11]_i_1_n_0 |                                 |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[26][11]_i_1_n_0 |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[2][11]_i_1_n_0  |                                 |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[3][11]_i_1_n_0  |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[5][11]_i_1_n_0  |                                 |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[15][11]_i_1_n_0 |                                 |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[16][11]_i_1_n_0 |                                 |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[18][11]_i_1_n_0 |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[24][11]_i_1_n_0 |                                 |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[20][11]_i_1_n_0 |                                 |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[10][11]_i_1_n_0 |                                 |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[6][11]_i_1_n_0  |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[9][11]_i_1_n_0  |                                 |                5 |             12 |         2.40 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[7][11]_i_1_n_0  |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/input_buffer[8][11]_i_1_n_0  |                                 |                6 |             12 |         2.00 |
+|  clk_IBUF_BUFG | u_ctrl/mem_wdata[11]_i_1__0_n_0     |                                 |               12 |             12 |         1.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[10][11]_i_2_n_0     | u_ctrl/elements[10][11]_i_1_n_0 |                6 |             12 |         2.00 |
+|  clk_IBUF_BUFG | u_ctrl/op_scalar[11]_i_1_n_0        | u_ctrl/rst_n                    |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_op/b_val[11]_i_1_n_0              | u_ctrl/rst_n                    |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_op/cur_op                         | u_ctrl/rst_n                    |                7 |             12 |         1.71 |
+|  clk_IBUF_BUFG | u_op/a_val                          | u_ctrl/rst_n                    |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_conv/acc[11]_i_1__0_n_0           | u_ctrl/rst_n                    |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_conv/kernel[0][11]_i_1_n_0        |                                 |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_conv/kernel[2][11]_i_1_n_0        |                                 |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_conv/kernel[3][11]_i_1_n_0        |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_par/parsed_value[11]_i_1_n_0      | u_ctrl/rst_n                    |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_conv/kernel[5][11]_i_1_n_0        |                                 |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_conv/kernel[6][11]_i_1_n_0        |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_conv/kernel[8][11]_i_1_n_0        |                                 |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_conv/kernel[7][11]_i_1_n_0        |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_conv/kernel[1][11]_i_1_n_0        |                                 |                5 |             12 |         2.40 |
+|  clk_IBUF_BUFG | u_conv/kernel[4][11]_i_1_n_0        |                                 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/cfg_max_mat[3]_i_1_n_0       | u_ctrl/rst_n                    |                6 |             12 |         2.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[0][11]_i_2_n_0      | u_ctrl/elements[0][11]_i_1_n_0  |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[10][11]_i_2_n_0     | u_ctrl/elements[11][11]_i_1_n_0 |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[12][11]_i_2_n_0     | u_ctrl/elements[12][11]_i_1_n_0 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[20][11]_i_2_n_0     | u_ctrl/elements[20][11]_i_1_n_0 |                7 |             12 |         1.71 |
+|  clk_IBUF_BUFG | u_ctrl/elements[13][11]_i_2_n_0     | u_ctrl/elements[13][11]_i_1_n_0 |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[16][11]_i_2_n_0     | u_ctrl/elements[19][11]_i_1_n_0 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[16][11]_i_2_n_0     | u_ctrl/elements[18][11]_i_1_n_0 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[16][11]_i_2_n_0     | u_ctrl/elements[17][11]_i_1_n_0 |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[16][11]_i_2_n_0     | u_ctrl/elements[16][11]_i_1_n_0 |                5 |             12 |         2.40 |
+|  clk_IBUF_BUFG | u_ctrl/elements[2][11]_i_2_n_0      | u_ctrl/elements[2][11]_i_1_n_0  |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[1][11]_i_2_n_0      | u_ctrl/elements[1][11]_i_1_n_0  |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[14][11]_i_2_n_0     | u_ctrl/elements[14][11]_i_1_n_0 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[3][11]_i_2_n_0      | u_ctrl/elements[3][11]_i_1_n_0  |                2 |             12 |         6.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[22][11]_i_2_n_0     | u_ctrl/elements[22][11]_i_1_n_0 |                4 |             12 |         3.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[15][11]_i_2_n_0     | u_ctrl/elements[15][11]_i_1_n_0 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG | u_ctrl/elements[21][11]_i_2_n_0     | u_ctrl/elements[21][11]_i_1_n_0 |                3 |             12 |         4.00 |
+|  clk_IBUF_BUFG |                                     |                                 |                7 |             13 |         1.86 |
+|  clk_IBUF_BUFG | u_rx/E[0]                           | u_ctrl/rst_n                    |                4 |             13 |         3.25 |
+|  clk_IBUF_BUFG | u_ctrl/slot0_id                     | u_ctrl/rst_n                    |                4 |             14 |         3.50 |
+|  clk_IBUF_BUFG | u_ctrl/slot1_n[2]_i_1_n_0           | u_ctrl/rst_n                    |                5 |             14 |         2.80 |
+|  clk_IBUF_BUFG | u_rx/clk_count                      | u_ctrl/rst_n                    |                7 |             16 |         2.29 |
+|  clk_IBUF_BUFG | u_op/mem_waddr[7]_i_1_n_0           | u_ctrl/rst_n                    |                6 |             20 |         3.33 |
+|  clk_IBUF_BUFG | u_conv/mem_we1_out                  | u_ctrl/rst_n                    |                8 |             21 |         2.62 |
+|  clk_IBUF_BUFG | u_op/acc[23]_i_1_n_0                | u_ctrl/rst_n                    |                5 |             24 |         4.80 |
+|  clk_IBUF_BUFG | u_tmr/ticks[31]_i_1_n_0             | u_ctrl/rst_n                    |                8 |             32 |         4.00 |
+|  clk_IBUF_BUFG | u_disp/bin_scratch[31]_i_1_n_0      | u_ctrl/rst_n                    |               11 |             32 |         2.91 |
+|  clk_IBUF_BUFG | u_disp/bcd_scratch[39]_i_1_n_0      | u_ctrl/rst_n                    |               10 |             40 |         4.00 |
+|  clk_IBUF_BUFG |                                     | u_ctrl/rst_n                    |               56 |            124 |         2.21 |
++----------------+-------------------------------------+---------------------------------+------------------+----------------+--------------+
 
 

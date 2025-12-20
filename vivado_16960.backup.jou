@@ -3,12 +3,12 @@
 # SW Build 6140274 on Thu May 22 00:12:29 MDT 2025
 # IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
 # SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
-# Start of session at: Sat Dec 20 20:04:34 2025
-# Process ID         : 39248
+# Start of session at: Sun Dec 21 02:31:54 2025
+# Process ID         : 16960
 # Current directory  : D:/workspace/DL-Project
-# Command line       : vivado.exe -mode batch -source build.tcl -log build_log.txt -journal build_journal.jou
-# Log file           : D:/workspace/DL-Project/build_log.txt
-# Journal file       : D:/workspace/DL-Project\build_journal.jou
+# Command line       : vivado.exe -mode batch -source program_fpga.tcl -log program_log.txt
+# Log file           : D:/workspace/DL-Project/program_log.txt
+# Journal file       : D:/workspace/DL-Project\vivado.jou
 # Running On         : Dell-Inspiron-5518
 # Platform           : Windows Server 2016 or Windows 10
 # Operating System   : 19045
@@ -19,6 +19,6 @@
 # Host memory        : 16910 MB
 # Swap memory        : 27917 MB
 # Total Virtual      : 44827 MB
-# Available Virtual  : 19662 MB
+# Available Virtual  : 21682 MB
 #-----------------------------------------------------------
-source build.tcl
+source program_fpga.tcl

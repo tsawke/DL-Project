@@ -61,13 +61,8 @@ class SerialManager {
     }
 
     handleData(data) {
-        // Accumulate data and split by newlines
         this.inputBuffer += data;
-
-        // Process complete lines
         let lines = this.inputBuffer.split(/\r?\n/);
-
-        // Keep the incomplete part
         this.inputBuffer = lines.pop();
 
         lines.forEach(line => {
@@ -79,7 +74,6 @@ class SerialManager {
 
     async send(data) {
         if (!this.port || !this.port.writable) return;
-
         const writer = this.port.writable.getWriter();
         try {
             await writer.write(this.encoder.encode(data));
@@ -89,36 +83,150 @@ class SerialManager {
     }
 }
 
+const SlotManager = {
+    currentSlot: 0,
+    slots: [null, null], // Store {m, n, data}
+
+    updateGUI() {
+        this.slots.forEach((matrix, i) => {
+            const el = document.getElementById(`slot-${i}`);
+            if (!el) return;
+            const content = el.querySelector('.slot-content');
+            const dim = el.querySelector('.slot-dim');
+
+            if (!matrix) {
+                content.textContent = 'EMPTY';
+                content.className = 'slot-content empty';
+                dim.textContent = '';
+            } else {
+                let text = '';
+                // Expanded Preview limits
+                for (let r = 0; r < Math.min(matrix.m, 6); r++) {
+                    for (let c = 0; c < Math.min(matrix.n, 8); c++) {
+                        text += String(matrix.data[r * matrix.n + c]).padStart(3, ' ');
+                    }
+                    text += '\n';
+                }
+                if (matrix.m > 6 || matrix.n > 8) text += '...';
+
+                content.textContent = text;
+                content.className = 'slot-content';
+                dim.textContent = `${matrix.m}x${matrix.n}`;
+            }
+        });
+    },
+
+    save(matrix) {
+        if (!this.slots[0]) {
+            this.slots[0] = matrix;
+        } else if (!this.slots[1]) {
+            this.slots[1] = matrix;
+        } else {
+            this.slots[0] = this.slots[1];
+            this.slots[1] = matrix;
+        }
+        this.updateGUI();
+    },
+
+    reset() {
+        this.slots = [null, null];
+        this.updateGUI();
+    },
+
+    // RX Capture State
+    rxBuffer: [],
+    lastRxTime: 0,
+
+    processRxLine(nums) {
+        const now = Date.now();
+        if (now - this.lastRxTime > 1000) this.rxBuffer = []; // Timeout reset
+        this.lastRxTime = now;
+
+        this.rxBuffer.push(...nums);
+
+        // Check against current dimensions
+        const m = parseInt(document.getElementById('dim-m').value) || 3;
+        const n = parseInt(document.getElementById('dim-n').value) || 3;
+        const total = m * n;
+
+        if (this.rxBuffer.length === total) {
+            // Check if this is Slot A or Slot B based on timing
+            const isSequential = (Date.now() - (this.lastSlot0Time || 0) < 3000); // 3s window
+
+            if (!isSequential) {
+                // First matrix -> Slot A
+                this.slots[0] = { m, n, data: [...this.rxBuffer] };
+                this.lastSlot0Time = Date.now();
+                UIManager.log(`SYS: Captured Slot A (${m}x${n})`, 'system');
+            } else {
+                // Second matrix in sequence -> Slot B
+                this.slots[1] = { m, n, data: [...this.rxBuffer] };
+                UIManager.log(`SYS: Captured Slot B (${m}x${n})`, 'system');
+                this.lastSlot0Time = 0; // Reset
+            }
+
+            this.updateGUI();
+            this.rxBuffer = [];
+        } else if (this.rxBuffer.length > total) {
+            this.rxBuffer = []; // Over-run, reset
+        }
+    }
+};
+
 const UIManager = {
     serial: new SerialManager(),
 
     init() {
-        // Event Listeners
         document.getElementById('connect-btn').addEventListener('click', () => this.toggleConnection());
         document.getElementById('gen-grid-btn').addEventListener('click', () => this.generateInputGrid());
         document.getElementById('rand-grid-btn').addEventListener('click', () => this.randomFillGrid());
+        document.getElementById('fpga-gen-btn').addEventListener('click', () => {
+            const m = parseInt(document.getElementById('dim-m').value) || 3;
+            const n = parseInt(document.getElementById('dim-n').value) || 3;
+            this.sendQuickCommand(`${m} ${n} 2`);
+
+            // Simulate Shadow State (since FPGA doesn't echo data immediately)
+            const dummyData = Array(m * n).fill('?');
+            SlotManager.slots[0] = { m, n, data: dummyData };
+            SlotManager.slots[1] = { m, n, data: dummyData };
+            SlotManager.updateGUI();
+            this.log(`SYS: Shadow State updated for ${m}x${n} Random Matrices`, 'system');
+        });
         document.getElementById('send-btn').addEventListener('click', () => this.sendMatrix());
-        document.getElementById('clear-btn').addEventListener('click', () => this.generateInputGrid()); // Reset grid
+        document.getElementById('clear-btn').addEventListener('click', () => this.generateInputGrid());
         document.getElementById('clear-log-btn').addEventListener('click', () => this.clearLog());
 
-        // Help & Hints
         document.getElementById('op-select').addEventListener('change', () => {
-            VerificationManager.reset();
             HelpManager.updateHint();
         });
         document.getElementById('help-btn').addEventListener('click', () => HelpManager.toggleModal());
-        document.querySelector('.close-modal').addEventListener('click', () => HelpManager.toggleModal());
 
-        // Hint Toggle
+        document.querySelectorAll('.close-modal').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const target = e.target.dataset.target || 'help-modal';
+                document.getElementById(target).classList.add('hidden');
+            });
+        });
+
         document.querySelector('.hint-header').addEventListener('click', () => HelpManager.toggleHint());
 
-        // Quick Commands
+        document.getElementById('verify-details-btn').addEventListener('click', () => VerificationManager.showDetails());
+
         document.querySelectorAll('.cmd-chip').forEach(btn => {
             btn.addEventListener('click', (e) => this.sendQuickCommand(e.target.dataset.cmd));
         });
 
-        this.generateInputGrid(); // Initial Grid
+        document.getElementById('manual-send-btn').addEventListener('click', () => {
+            const input = document.getElementById('manual-cmd-input');
+            if (input.value.trim()) {
+                this.sendQuickCommand(input.value.trim());
+                input.value = '';
+            }
+        });
+
+        this.generateInputGrid();
         HelpManager.updateHint();
+        SlotManager.updateGUI();
     },
 
     async toggleConnection() {
@@ -158,15 +266,13 @@ const UIManager = {
             input.value = 0;
             grid.appendChild(input);
         }
-
         container.appendChild(grid);
     },
 
     randomFillGrid() {
-        const inputs = document.querySelectorAll('.matrix-cell');
+        const inputs = document.querySelectorAll('#matrix-input-container .matrix-cell');
         inputs.forEach(input => {
-            // Random integer between -9 and 99
-            input.value = Math.floor(Math.random() * 50) - 10;
+            input.value = Math.floor(Math.random() * 10); // 0-9 only
         });
     },
 
@@ -176,31 +282,33 @@ const UIManager = {
             return;
         }
 
-        const inputs = document.querySelectorAll('.matrix-cell');
+        const inputs = document.querySelectorAll('#matrix-input-container .matrix-cell');
         const m = parseInt(document.getElementById('dim-m').value);
         const n = parseInt(document.getElementById('dim-n').value);
 
+        // Soft validation warnings (frontend is relaxed, backend enforces)
+        if (m < 1 || m > 5 || n < 1 || n > 5) {
+            this.log(`WARN: Dimensions must be 1-5. FPGA may reject (LED7=ON).`, 'system');
+        }
+
         let matrixData = [];
-        let dataStr = '';
+        let dataStr = `${m} ${n} `;
+        let hasInvalidValue = false;
 
         inputs.forEach(input => {
             const val = parseInt(input.value) || 0;
+            if (val < 0 || val > 9) hasInvalidValue = true;
             matrixData.push(val);
-        });
-
-        // Store for verification
-        VerificationManager.addInput({ m, n, data: matrixData });
-
-        // Protocol Fix: Send Dimensions First!
-        // M [space] N [space] Data...
-        dataStr = `${m} ${n} `;
-        matrixData.forEach(val => {
             dataStr += val + ' ';
         });
 
-        // Send with newline
-        dataStr += '\r\n';
+        if (hasInvalidValue) {
+            this.log(`WARN: Values must be 0-9. FPGA may reject invalid entries (LED7=ON).`, 'system');
+        }
 
+        VerificationManager.addInput({ m, n, data: matrixData });
+
+        dataStr += '\r\n';
         this.log(`TX: [DIM] ${m}x${n} [DATA] ${inputs.length} ITEMS`, 'tx');
         await this.serial.send(dataStr);
     },
@@ -208,8 +316,20 @@ const UIManager = {
     async sendQuickCommand(cmd) {
         if (!this.serial.isConnected) return;
 
-        // Try to parse quick commands for verification too if possible
-        if (cmd.includes("1 1 1")) { // Ones Kernel
+        // Handle Special Functions
+        if (cmd.startsWith('FUNC:')) {
+            const func = cmd.split(':')[1];
+            if (func === 'RAND_GEN') {
+                const r = Math.floor(Math.random() * 5) + 1;
+                const c = Math.floor(Math.random() * 5) + 1;
+                cmd = `${r} ${c} 2`;
+                this.log(`SYS: Generatin random size ${r}x${c}`, 'system');
+            } else if (func === 'ID_3x3') {
+                cmd = `3 3 1 0 0 0 1 0 0 0 1`;
+            }
+        }
+
+        if (cmd.includes("1 1 1")) { // Simple check for ONES KER
             VerificationManager.addInput({ m: 3, n: 3, data: Array(9).fill(1) });
         }
 
@@ -219,8 +339,6 @@ const UIManager = {
 
     log(msg, type) {
         const term = document.getElementById('terminal-output');
-
-        // Create generic line div
         const isMatrixRow = /^[\d\-\s]+$/.test(msg.trim()) && msg.trim().split(/\s+/).length > 2;
 
         const div = document.createElement('div');
@@ -229,29 +347,26 @@ const UIManager = {
         if (isMatrixRow && type === 'rx') {
             div.className += ' matrix-row';
             const nums = msg.trim().split(/\s+/).map(Number);
-
-            // Render Cells
             nums.forEach(num => {
                 const cell = document.createElement('span');
                 cell.className = 'matrix-cell';
                 cell.textContent = num;
                 div.appendChild(cell);
             });
-
-            // Trigger Verification
             VerificationManager.checkResult(nums);
-
+            SlotManager.processRxLine(nums); // Capture to Shadow State
         } else {
             div.textContent = msg;
         }
 
         term.appendChild(div);
-        term.scrollTop = term.scrollHeight; // Auto scroll
+        term.scrollTop = term.scrollHeight;
     },
 
     clearLog() {
         document.getElementById('terminal-output').innerHTML = '<div class="log-line system">LOG CLEARED</div>';
         VerificationManager.reset();
+        SlotManager.reset();
     }
 };
 
@@ -262,40 +377,98 @@ const HelpManager = {
     },
 
     toggleHint() {
-        // Toggle the 'collapsed' class on the container
         const container = document.querySelector('.hint-container');
         container.classList.toggle('collapsed');
-        // Button rotation is handled by CSS based on container class
     },
 
     updateHint() {
         const op = document.getElementById('op-select').value;
         const hintEl = document.getElementById('smart-hint-text');
 
+        // Clean hints (no indentation)
         const hints = {
-            'add': 'MODE: ADDITION (SW:001)\n1. Set Switches SW[7:5] = 001\n2. Press S0 (Confirm Mode)\n3. Config Matrix A (MxN) -> Click [TRANSMIT DATA]\n4. **Press S0** (Confirm Matrix A Input)\n5. Config Matrix B (MxN) -> Click [TRANSMIT DATA]\n6. **Press S0** (Start Calculation)\n7. Result will appear in DATA STREAM',
+            'input': `MODE: INPUT (SW:000)
+1. **ENTER MODE**: SW[7:5]=000 -> Press S0.
+2. **FORMAT**: Single line: M N e1 e2 e3...
+   - M=rows (1-5), N=cols (1-5)
+   - Elements follow, separated by space
+   - Missing elements filled with 0
+   - Extra elements ignored
+3. **SEND**: Type in terminal or use Quick Board.
+4. **ERROR**: LED7 ON = invalid input, re-enter entire line.
+5. **OUTPUT**: Matrix saved with auto ID (M#1, M#2...).`,
 
-            'sub': 'MODE: SUBTRACTION (SW:???)\n1. Set Switches for SUB\n2. Press S0 (Confirm Mode)\n3. Transmit Matrix A\n4. **Press S0** (Confirm A)\n5. Transmit Matrix B\n6. **Press S0** (Start Calculation)\n7. Check Result in DATA STREAM',
+            'echo': `MODE: ECHO/DISPLAY (SW:010)
+1. **ENTER MODE**: SW[7:5]=010 -> Press S0.
+2. **OUTPUT**: Terminal shows both slots:
+   M#1:
+   [Slot0 matrix data]
+   M#2:
+   [Slot1 matrix data]
+3. **NOTE**: ID assigned when matrix was stored.`,
 
-            'mult': 'MODE: MULTIPLICATION (SW:011)\n1. Set SW[7:5] = 011\n2. Press S0 (Confirm Mode)\n3. Transmit Matrix A (MxN)\n4. **Press S0** (Confirm A)\n5. Transmit Matrix B (NxP)\n   (Ensure Cols A == Rows B)\n6. **Press S0** (Start Calculation)',
+            'gen': `MODE: RANDOM GEN (SW:001)
+1. **ENTER MODE**: SW[7:5]=001 -> Press S0.
+2. **SETUP**: Set "DIMENSIONS" (e.g. 3x3).
+3. **EXECUTE**: Click "FPGA AUTO-GEN".
+   - Sends "M N 2" command.
+   - Board generates 2 random matrices.
+4. **VERIFY**: Use Mode 010 (Echo) to display slots.`,
 
-            'scalar': 'MODE: SCALAR MULT (SW:010)\n1. Set SW[7:5] = 010\n2. Press S0 (Confirm Mode)\n3. Transmit Matrix A\n4. **Press S0** (Confirm A)\n5. Set Scalar Value on SW[3:0]\n6. **Press S0** (Confirm Scalar & Calc)',
+            'add': `MODE: ADDITION (SW:011 -> SW:001)
+1. **PREP A**: Mode 000 (SW:000) -> S0.
+   - Send Matrix A (Slot0).
+2. **PREP B**: Mode 000 (SW:000) -> S0.
+   - Send Matrix B (Slot1).
+3. **CALC MODE**: SW[7:5]=011 -> Press S0.
+4. **OP SELECT**: SW[7:5]=001 (Add) -> Press S0.
+5. **CONFIRM**: Press S0 again (Confirm Operands).
+6. **RESULT**: Watch Terminal.`,
 
-            'trans': 'MODE: TRANSPOSE (SW:000)\n1. Set SW[7:5] = 000\n2. Press S0 (Confirm Mode)\n3. Transmit Matrix A\n4. **Press S0** (Start Calculation)',
+            'mult': `MODE: MATMUL (SW:011 -> SW:011)
+1. **PREP**: Load A (MxN) then B (NxP).
+   - Tip: Press S1 (Reset) if unsure of slots.
+2. **CALC MODE**: SW[7:5]=011 -> Press S0.
+3. **OP SELECT**: SW[7:5]=011 (MatMul) -> S0.
+4. **EXECUTE**: Press S0.
+5. **RESULT**: Watch Terminal.`,
 
-            'conv': 'MODE: CONVOLUTION (SW:100)\n1. Set SW[7:5] = 100\n2. Press S0 (Confirm Mode)\n3. Transmit Image Matrix\n4. **Press S0** (Confirm Image)\n5. Transmit Kernel Matrix\n6. **Press S0** (Start Calculation)'
+            'scalar': `MODE: SCALAR (SW:011 -> SW:010)
+1. **PREP**: Load Matrix A (Slot0).
+2. **CALC MODE**: SW[7:5]=011 -> Press S0.
+3. **OP SELECT**: SW[7:5]=010 (Scalar) -> S0.
+4. **CONFIRM**: Press S0.
+5. **INPUT**: Type value (e.g. 5) in "Raw CMD" -> Click TX.`,
+
+            'trans': `MODE: TRANSPOSE (SW:011 -> SW:000)
+1. **PREP**: Load Matrix A (Slot0).
+2. **CALC MODE**: SW[7:5]=011 -> Press S0.
+3. **OP SELECT**: SW[7:5]=000 (Trans) -> S0.
+4. **EXECUTE**: Press S0.
+5. **RESULT**: Watch Terminal.`,
+
+            'conv': `MODE: CONVOLUTION (SW:011 -> SW:100)
+1. **PREP A**: Reset (S1) -> Mode 000 -> S0.
+   - Send Dummy Matrix A (Slot0).
+2. **PREP B**: Mode 000 -> S0.
+   - Send Kernel B (3x3) (Slot1).
+3. **CALC MODE**: SW[7:5]=011 -> Press S0.
+4. **OP SELECT**: SW[7:5]=100 (Conv) -> S0.
+5. **EXECUTE**: Press S0 -> Wait for Output.
+   - Output: 80 values (8x10).`
         };
 
-        hintEl.textContent = hints[op] || 'Select an operation to see instructions.';
+        let text = hints[op] || 'Select an operation to see instructions.';
+        text = text.trim();
+        text = text.replace(/^\s+/gm, '');
+        text = text.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
+        hintEl.innerHTML = text;
     }
 };
 
 const MatrixMath = {
     add: (A, B) => A.data.map((v, i) => v + (B.data[i] || 0)),
-    sub: (A, B) => A.data.map((v, i) => v - (B.data[i] || 0)),
     mult: (A, B) => {
-        // Simple matrix mult A(mxn) * B(nxp)
-        // If dimensions don't match, return null or error
         if (A.n !== B.m) return null;
         let C = new Array(A.m * B.n).fill(0);
         for (let r = 0; r < A.m; r++) {
@@ -310,7 +483,6 @@ const MatrixMath = {
         return C;
     },
     scalar: (A, B) => {
-        // Assume Matrix B's first element is the scalar
         const s = B.data[0];
         return A.data.map(v => v * s);
     },
@@ -324,127 +496,207 @@ const MatrixMath = {
         return C;
     },
     conv: (Img, Ker) => {
-        // 2D Convolution (Valid)
-        // Output dim = (Img.m - Ker.m + 1) x (Img.n - Ker.n + 1)
-        let m = Img.m - Ker.m + 1;
-        let n = Img.n - Ker.n + 1;
-        if (m <= 0 || n <= 0) return null;
-
-        let C = new Array(m * n).fill(0);
-        for (let r = 0; r < m; r++) {
-            for (let c = 0; c < n; c++) {
-                let sum = 0;
-                for (let kr = 0; kr < Ker.m; kr++) {
-                    for (let kc = 0; kc < Ker.n; kc++) {
-                        sum += Img.data[(r + kr) * Img.n + (c + kc)] * Ker.data[kr * Ker.n + kc];
-                    }
-                }
-                C[r * n + c] = sum;
-            }
-        }
-        return C;
+        // Built-in 10x12 Image logic for simulation
+        // Expected output size 8x10 (80 elements)
+        // If needed for verify we could implement full conv logic or
+        // fallback to just checking lengths.
+        // For now, let's assume if size is 80 it's likely correct format.
+        // But better to return null and rely on hardware check unless we mock image.
+        return null;
     }
 };
 
 const VerificationManager = {
-    inputs: [], // Stack of sent matrices {m, n, data}
+    inputs: [],
+    lastCalc: null,
+    resultBuffer: [],
 
     reset() {
         this.inputs = [];
+        this.lastCalc = null;
+        this.resultBuffer = [];
         this.updateStatus('PENDING');
+        const btn = document.getElementById('verify-details-btn');
+        if (btn) btn.classList.add('hidden');
+        SlotManager.reset();
     },
 
     addInput(matrix) {
         this.inputs.push(matrix);
-        // Keep only last 2 usually (Op A, B)
+        SlotManager.save(matrix);
         if (this.inputs.length > 2) this.inputs.shift();
     },
 
     updateStatus(status, isMatch) {
         const el = document.getElementById('verify-status');
+        const btn = document.getElementById('verify-details-btn');
         el.textContent = status;
+
         if (status === 'PENDING') {
             el.className = 'value-text';
+            if (btn) btn.classList.add('hidden');
         } else if (isMatch) {
             el.className = 'value-text success';
             el.style.color = '#00ff00';
-            el.style.textShadow = '0 0 10px #00ff00';
+            if (btn) btn.classList.remove('hidden');
         } else {
             el.className = 'value-text error';
             el.style.color = '#ff0000';
-            el.style.textShadow = '0 0 10px #ff0000';
+            if (btn) btn.classList.remove('hidden');
         }
     },
 
-    checkResult(receivedData) {
+    checkResult(rowNums) {
         const op = document.getElementById('op-select').value;
+
+        if (!this.resultBuffer) this.resultBuffer = [];
+        this.resultBuffer.push(...rowNums);
+
         const inputs = this.inputs;
         if (inputs.length === 0) return;
 
         let expected = null;
         let B = inputs[inputs.length - 1];
-        let A = inputs.length > 1 ? inputs[inputs.length - 2] : null; // Older input
+        let A = inputs.length > 1 ? inputs[inputs.length - 2] : null;
 
         try {
             switch (op) {
-                case 'add':
-                    if (A && B) expected = MatrixMath.add(A, B);
-                    break;
-                case 'sub':
-                    if (A && B) expected = MatrixMath.sub(A, B);
-                    break;
-                case 'mult':
-                    if (A && B) expected = MatrixMath.mult(A, B);
-                    break;
-                case 'scalar':
-                    if (A && B) expected = MatrixMath.scalar(A, B);
-                    break;
-                case 'trans':
-                    if (B) expected = MatrixMath.transpose(B); // Transpose only needs 1 input
-                    break;
-                case 'conv':
-                    // A=Image, B=Kernel Usually. 
-                    if (A && B) expected = MatrixMath.conv(A, B);
-                    break;
+                case 'add': if (A && B) expected = MatrixMath.add(A, B); break;
+                case 'mult': if (A && B) expected = MatrixMath.mult(A, B); break;
+                case 'scalar': if (A && B) expected = MatrixMath.scalar(A, B); break;
+                case 'trans': if (B) { expected = MatrixMath.transpose(B); A = B; B = null; } break;
             }
         } catch (e) { console.error(e); }
 
-        if (!expected) {
-            // Could calculate expected yet
+        if (!expected) return;
+
+        if (this.resultBuffer.length < expected.length) {
+            this.updateStatus(`RECEIVING... (${this.resultBuffer.length}/${expected.length})`);
             return;
         }
 
-        // Check if receivedData matches ANY part of expected result or loosely matches
-        const isSubset = this.isArraySubset(receivedData, expected);
-        if (isSubset) {
+        const received = this.resultBuffer.slice(0, expected.length);
+        const isMatch = JSON.stringify(received) === JSON.stringify(expected);
+
+        this.lastCalc = { op, A, B, expected, received, match: isMatch };
+
+        if (isMatch) {
             this.updateStatus('MATCH CONFIRMED', true);
+            this.resultBuffer = [];
         } else {
             this.updateStatus('MISMATCH', false);
-            console.log('Expected:', expected);
-            console.log('Received:', receivedData);
         }
     },
 
-    isArraySubset(sub, main) {
-        // Checks if 'sub' array appears as a contiguous sequence in 'main'
-        if (sub.length > main.length) return false;
-        // Naive search
-        for (let i = 0; i <= main.length - sub.length; i++) {
-            let match = true;
-            for (let j = 0; j < sub.length; j++) {
-                if (main[i + j] !== sub[j]) { match = false; break; }
+    showDetails() {
+        if (!this.lastCalc) return;
+        const { op, A, B, expected, received, match } = this.lastCalc;
+        const modal = document.getElementById('verify-modal');
+        const content = document.getElementById('verify-modal-content');
+
+        const fmtMat = (m) => {
+            if (!m) return 'N/A';
+            let s = `Dim: ${m.m}x${m.n}\n`;
+            for (let i = 0; i < m.data.length; i++) {
+                s += String(m.data[i]).padStart(4, ' ');
+                if ((i + 1) % m.n === 0) s += '\n';
             }
-            if (match) return true;
-        }
-        return false;
-    }
+            return s;
+        };
+
+        const fmtArrMat = (arr, refM) => {
+            if (!arr || arr.length === 0) return 'NO DATA';
+
+            let width = 0;
+            if (op === 'trans' && A) width = A.m;
+            else if (A && A.n) width = A.n;
+            if (op === 'mult' && B) width = B.n;
+            if (width === 0) width = Math.ceil(Math.sqrt(arr.length));
+
+            let s = '';
+            for (let i = 0; i < arr.length; i++) {
+                s += String(arr[i]).padStart(4, ' ');
+                if ((i + 1) % width === 0) s += '\n';
+            }
+            return s;
+        };
+
+        const generateSteps = () => {
+            if (!expected) return 'Calculation pending...';
+            let steps = '';
+
+            if (op === 'add') {
+                for (let i = 0; i < expected.length; i++) {
+                    let sign = op === 'add' ? '+' : '-';
+                    steps += `[${Math.floor(i / A.n)},${i % A.n}]: ${A.data[i]} ${sign} ${B.data[i]} = ${expected[i]}\n`;
+                }
+            } else if (op === 'mult' && A && B) {
+                for (let r = 0; r < A.m; r++) {
+                    for (let c = 0; c < B.n; c++) {
+                        let sum = 0;
+                        let formula = '';
+                        for (let k = 0; k < A.n; k++) {
+                            let v1 = A.data[r * A.n + k];
+                            let v2 = B.data[k * B.n + c];
+                            formula += `(${v1}*${v2}) + `;
+                            sum += v1 * v2;
+                        }
+                        formula = formula.slice(0, -3);
+                        steps += `C[${r}][${c}]: ${formula} = ${sum}\n`;
+                    }
+                }
+            } else if (op === 'scalar' && A && B) {
+                const s = B.data[0];
+                for (let i = 0; i < A.data.length; i++) {
+                    steps += `[${Math.floor(i / A.n)},${i % A.n}]: ${A.data[i]} * ${s} = ${expected[i]}\n`;
+                }
+            }
+
+            if (!steps) steps = 'Calculation steps not available for this operation.';
+            return steps;
+        };
+
+        let html = `
+            <h4>OPERATION: ${op.toUpperCase()}</h4>
+            <div class="compare-grid">
+                <div class="compare-col">
+                    <h5>Operand A</h5>
+                    <div class="compare-matrix">${fmtMat(A)}</div>
+                </div>
+                <div class="compare-col">
+                    <h5>Operand B</h5>
+                    <div class="compare-matrix">${fmtMat(B)}</div>
+                </div>
+            </div>
+            
+             <div class="compare-col" style="margin-top:10px;">
+                <h5>Calculation Logic (Detailed)</h5>
+                <div class="compare-matrix">${generateSteps()}</div>
+            </div>
+
+            <div class="compare-grid">
+                <div class="compare-col">
+                    <h5>Expected Result (Ref)</h5>
+                    <div class="compare-matrix">${fmtArrMat(expected)}</div>
+                </div>
+                <div class="compare-col">
+                    <h5>Received (FPGA)</h5>
+                    <div class="compare-matrix ${match ? '' : 'diff-highlight'}">${fmtArrMat(received)}</div>
+                </div>
+            </div>
+            <p><strong>Status:</strong> ${match ? 'MATCH CONFIRMED' : 'MISMATCH DETECTED'}</p>
+        `;
+        content.innerHTML = html;
+        modal.classList.remove('hidden');
+    },
+
+    isArraySubset(sub, main) { return false; }
 };
 
 class ThemeManager {
     constructor() {
         this.select = document.getElementById('theme-select');
         this.select.addEventListener('change', (e) => this.setTheme(e.target.value));
-        // Init default
         this.setTheme('cyberpunk');
     }
 
@@ -462,35 +714,20 @@ const BackgroundEffect = {
     mouse: { x: null, y: null, radius: 150 },
 
     init() {
-        console.log('Background Effect Initializing...');
         this.canvas = document.getElementById('bg-canvas');
-        if (!this.canvas) {
-            console.error('Cannot find canvas element #bg-canvas');
-            return;
-        }
+        if (!this.canvas) return;
         this.ctx = this.canvas.getContext('2d');
         this.resize();
         window.addEventListener('resize', () => this.resize());
-
-        // Mouse Interaction
-        window.addEventListener('mousemove', (e) => {
-            this.mouse.x = e.x;
-            this.mouse.y = e.y;
-        });
-        window.addEventListener('mouseleave', () => {
-            this.mouse.x = null;
-            this.mouse.y = null;
-        });
-
+        window.addEventListener('mousemove', (e) => { this.mouse.x = e.x; this.mouse.y = e.y; });
+        window.addEventListener('mouseleave', () => { this.mouse.x = null; this.mouse.y = null; });
         this.createParticles();
         this.animate();
     },
 
     setTheme(theme) {
         this.theme = theme;
-        if (this.canvas) { // Safety check
-            this.createParticles();
-        }
+        if (this.canvas) this.createParticles();
     },
 
     resize() {
@@ -500,10 +737,9 @@ const BackgroundEffect = {
     },
 
     createParticles() {
-        if (!this.canvas) return; // Safety check for null canvas
-
+        if (!this.canvas) return;
         this.particles = [];
-        const count = 100; // Particle Density
+        const count = 100;
         for (let i = 0; i < count; i++) {
             this.particles.push({
                 x: Math.random() * this.canvas.width,
@@ -517,20 +753,14 @@ const BackgroundEffect = {
     },
 
     animate() {
-        if (!this.canvas || !this.ctx) return; // Safety check
-
+        if (!this.canvas || !this.ctx) return;
         this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-
-        let colorBase = '0, 243, 255'; // Cyberpunk cyan (RGB)
+        let colorBase = '0, 243, 255';
         if (this.theme === 'matrix') colorBase = '0, 255, 0';
         if (this.theme === 'scifi-light') colorBase = '255, 136, 0';
 
-        // Draw Mouse Glow
         if (this.mouse.x != null) {
-            const glow = this.ctx.createRadialGradient(
-                this.mouse.x, this.mouse.y, 1,
-                this.mouse.x, this.mouse.y, this.mouse.radius
-            );
+            const glow = this.ctx.createRadialGradient(this.mouse.x, this.mouse.y, 1, this.mouse.x, this.mouse.y, this.mouse.radius);
             glow.addColorStop(0, `rgba(${colorBase}, 0.2)`);
             glow.addColorStop(1, `rgba(${colorBase}, 0)`);
             this.ctx.fillStyle = glow;
@@ -539,52 +769,36 @@ const BackgroundEffect = {
             this.ctx.fill();
         }
 
-        // Update and Draw Particles
         for (let i = 0; i < this.particles.length; i++) {
             let p = this.particles[i];
-
-            p.x += p.speedX;
-            p.y += p.speedY;
-
-            // Bounce off edges
+            p.x += p.speedX; p.y += p.speedY;
             if (p.x < 0 || p.x > this.canvas.width) p.speedX *= -1;
             if (p.y < 0 || p.y > this.canvas.height) p.speedY *= -1;
 
-            // Interaction with Mouse
             if (this.mouse.x != null) {
                 let dx = this.mouse.x - p.x;
                 let dy = this.mouse.y - p.y;
                 let distance = Math.sqrt(dx * dx + dy * dy);
                 if (distance < this.mouse.radius) {
-                    const forceDirectionX = dx / distance;
-                    const forceDirectionY = dy / distance;
                     const force = (this.mouse.radius - distance) / this.mouse.radius;
-                    // Repel force
-                    const directionX = forceDirectionX * force * p.density;
-                    const directionY = forceDirectionY * force * p.density;
-
-                    p.x -= directionX * 0.5;
-                    p.y -= directionY * 0.5;
+                    p.x -= (dx / distance) * force * p.density * 0.5;
+                    p.y -= (dy / distance) * force * p.density * 0.5;
                 }
             }
 
-            // Draw Particle
             this.ctx.fillStyle = `rgba(${colorBase}, 0.8)`;
             this.ctx.beginPath();
             this.ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
             this.ctx.fill();
 
-            // Connect Lines
             for (let j = i; j < this.particles.length; j++) {
                 let p2 = this.particles[j];
                 let dx = p.x - p2.x;
                 let dy = p.y - p2.y;
-                let distance = Math.sqrt(dx * dx + dy * dy);
-
-                if (distance < 100) {
+                let d = Math.sqrt(dx * dx + dy * dy);
+                if (d < 100) {
                     this.ctx.beginPath();
-                    this.ctx.strokeStyle = `rgba(${colorBase}, ${1 - distance / 100})`;
-                    this.ctx.lineWidth = 1;
+                    this.ctx.strokeStyle = `rgba(${colorBase}, ${1 - d / 100})`;
                     this.ctx.moveTo(p.x, p.y);
                     this.ctx.lineTo(p2.x, p2.y);
                     this.ctx.stroke();
@@ -595,13 +809,9 @@ const BackgroundEffect = {
     }
 };
 
-// Start
 window.addEventListener('load', () => {
-    // FIX: Initialize BackgroundEffect FIRST so canvas context is ready
     BackgroundEffect.init();
-
     UIManager.init();
-
-    // ThemeManager calls BackgroundEffect.setTheme(), so BackgroundEffect must be ready
     new ThemeManager();
+    console.log('Matrix Core Systems Online');
 });

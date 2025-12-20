@@ -112,6 +112,15 @@ module ctrl_fsm (
     reg signed [11:0] elements [0:24];
     reg [4:0] elem_count;
 
+    // Slot Dimensions Tracking
+    reg [2:0] slot0_m, slot0_n;
+    reg [2:0] slot1_m, slot1_n;
+    
+    // Matrix ID System
+    reg [7:0] slot0_id;       // Matrix ID for slot 0
+    reg [7:0] slot1_id;       // Matrix ID for slot 1
+    reg [7:0] next_matrix_id; // Global sequential ID counter
+
     reg [1:0] current_slot;
     reg [1:0] gen_param_idx;
     
@@ -121,6 +130,7 @@ module ctrl_fsm (
     reg [3:0] print_col;   // 4 bits for conv output cols (up to 10)
     reg       print_busy;  // Waiting for print_done
     reg       is_conv;     // Flag for convolution mode (8x10 output)
+    reg       header_printed;  // Flag: matrix ID header has been printed
 
     // Config buffering
     reg [1:0] cfg_idx;
@@ -128,6 +138,11 @@ module ctrl_fsm (
     reg signed [11:0] next_val_min;
     reg signed [11:0] next_val_max;
     reg [7:0] next_tmr_val;
+
+    // Single-line input buffer (max 25 elements + 2 dims)
+    reg signed [11:0] input_buffer [0:26];  // Buffer for entire line
+    reg [4:0] input_idx;                    // Current input index (0=M, 1=N, 2+=elements)
+    reg       line_started;                 // Flag: first value received
 
     integer i;
 
@@ -164,13 +179,25 @@ module ctrl_fsm (
             print_col    <= 4'd0;
             print_busy   <= 1'b0;
             is_conv      <= 1'b0;
+            header_printed <= 1'b0;
             
             // Config Defaults
             cfg_max_mat  <= 4'd2;
+            slot0_m      <= 3'd0;
+            slot0_n      <= 3'd0;
+            slot1_m      <= 3'd0;
+            slot1_n      <= 3'd0;
             cfg_val_min  <= 12'sd0;
             cfg_val_max  <= 12'sd9;
             cfg_tmr_val  <= 8'd10;
             cfg_idx      <= 2'd0;
+            input_idx    <= 5'd0;
+            line_started <= 1'b0;
+            
+            // Matrix ID defaults
+            slot0_id       <= 8'd0;
+            slot1_id       <= 8'd0;
+            next_matrix_id <= 8'd1;
         end else begin
             start_print   <= 1'b0;
             op_start      <= 1'b0;
@@ -217,26 +244,67 @@ module ctrl_fsm (
                 end
 
                 S_IN_WAIT_DIM: begin
+                    // Single-line input: M N e1 e2 e3 ... (all on one line)
+                    // Collect all values until newline
                     if (val_valid) begin
-                        if (dim_m == 3'd0) begin
-                            dim_m <= parsed_val[2:0];
+                        input_buffer[input_idx] <= parsed_val[11:0];
+                        input_idx <= input_idx + 1;
+                        line_started <= 1'b1;
+                        error_flag <= 1'b0;  // Clear error on new input
+                    end
+                    
+                    // On newline: validate and process entire line
+                    if (cmd_nl && line_started) begin
+                        // Need at least 2 values (M and N)
+                        if (input_idx < 5'd2) begin
+                            error_flag   <= 1'b1;
+                            input_idx    <= 5'd0;
+                            line_started <= 1'b0;
                         end else begin
-                            dim_n      <= parsed_val[2:0];
-                            elem_count <= 5'd0;
-                            state      <= S_IN_WAIT_DATA;
+                            // Extract dimensions
+                            dim_m <= input_buffer[0][2:0];
+                            dim_n <= input_buffer[1][2:0];
+                            state <= S_IN_WAIT_DATA;
                         end
                     end
                 end
 
                 S_IN_WAIT_DATA: begin
-                    if (val_valid) begin
-                        if (elem_count < 5'd25) begin
-                            elements[elem_count] <= parsed_val[11:0]; // Check range against cfg_val_min/max if needed, but sticking to basic
-                            elem_count           <= elem_count + 5'd1;
+                    // Validate dimensions (1-5)
+                    if (dim_m < 3'd1 || dim_m > 3'd5 || dim_n < 3'd1 || dim_n > 3'd5) begin
+                        error_flag   <= 1'b1;
+                        input_idx    <= 5'd0;
+                        line_started <= 1'b0;
+                        state        <= S_IN_WAIT_DIM;  // Wait for re-input
+                    end else begin
+                        // Validate all element values (0-9)
+                        // Elements start at input_buffer[2]
+                        error_flag <= 1'b0;
+                        for (i = 0; i < 25; i = i + 1) begin
+                            if (i < dim_m * dim_n) begin
+                                if (i + 2 < input_idx) begin
+                                    // Value exists in buffer - validate
+                                    if (input_buffer[i + 2] > 12'sd9 || input_buffer[i + 2] < 12'sd0) begin
+                                        error_flag <= 1'b1;
+                                    end
+                                    elements[i] <= input_buffer[i + 2];
+                                end else begin
+                                    // Missing value - pad with 0
+                                    elements[i] <= 12'sd0;
+                                end
+                            end
+                        end
+                        elem_count <= dim_m * dim_n;
+                        
+                        // Check if any validation error
+                        if (error_flag) begin
+                            input_idx    <= 5'd0;
+                            line_started <= 1'b0;
+                            state        <= S_IN_WAIT_DIM;  // Wait for re-input
+                        end else begin
+                            state <= S_IN_SAVE;
                         end
                     end
-                    if (elem_count == dim_m * dim_n && dim_m != 3'd0 && dim_n != 3'd0)
-                        state <= S_IN_SAVE;
                 end
 
                 S_IN_SAVE: begin
@@ -246,6 +314,22 @@ module ctrl_fsm (
                         mem_global_we <= 1'b1;
                         elem_count    <= elem_count - 5'd1;
                     end else begin
+                        if (current_slot == 2'd0) begin
+                            slot0_m  <= dim_m;
+                            slot0_n  <= dim_n;
+                            slot0_id <= next_matrix_id;
+                            next_matrix_id <= next_matrix_id + 1;
+                        end else if (current_slot == 2'd1) begin
+                            slot1_m  <= dim_m;
+                            slot1_n  <= dim_n;
+                            slot1_id <= next_matrix_id;
+                            next_matrix_id <= next_matrix_id + 1;
+                        end
+                        
+                        // Reset input state for next matrix
+                        input_idx    <= 5'd0;
+                        line_started <= 1'b0;
+                        
                         if (current_slot < (cfg_max_mat - 1)) // Enforce max matrices
                             current_slot <= current_slot + 1;
                         state <= S_IN_DONE;
@@ -260,14 +344,26 @@ module ctrl_fsm (
                     if (val_valid) begin
                         case (gen_param_idx)
                             2'd0: begin
-                                rng_rows      <= parsed_val[2:0];
-                                dim_m         <= parsed_val[2:0];  // Update display
-                                gen_param_idx <= 2'd1;
+                                // Validate rows: 1-5
+                                if (parsed_val[2:0] < 3'd1 || parsed_val[2:0] > 3'd5) begin
+                                    error_flag <= 1'b1;
+                                end else begin
+                                    error_flag    <= 1'b0;
+                                    rng_rows      <= parsed_val[2:0];
+                                    dim_m         <= parsed_val[2:0];
+                                    gen_param_idx <= 2'd1;
+                                end
                             end
                             2'd1: begin
-                                rng_cols      <= parsed_val[2:0];
-                                dim_n         <= parsed_val[2:0];  // Update display
-                                gen_param_idx <= 2'd2;
+                                // Validate cols: 1-5
+                                if (parsed_val[2:0] < 3'd1 || parsed_val[2:0] > 3'd5) begin
+                                    error_flag <= 1'b1;
+                                end else begin
+                                    error_flag    <= 1'b0;
+                                    rng_cols      <= parsed_val[2:0];
+                                    dim_n         <= parsed_val[2:0];
+                                    gen_param_idx <= 2'd2;
+                                end
                             end
                             2'd2: begin
                                 rng_cnt       <= parsed_val[1:0];
@@ -290,10 +386,15 @@ module ctrl_fsm (
 
                 S_DISP_WAIT_QUERY: begin
                     // Initialize print state for display
-                    print_idx <= 5'd0;
-                    print_row <= 3'd0;
-                    print_col <= 3'd0;
+                    print_idx <= 7'd0;
+                    print_row <= 4'd0;
+                    print_col <= 4'd0;
                     print_busy <= 1'b0;
+                    header_printed <= 1'b0;  // Need to print header
+                    // Reset to Slot 0
+                    current_slot <= 2'd0;
+                    dim_m <= slot0_m;
+                    dim_n <= slot0_n;
                     // Set first address immediately
                     mem_addr <= SLOT0_BASE;
                     state <= S_DISP_READ_WAIT;
@@ -327,14 +428,14 @@ module ctrl_fsm (
                         print_idx <= print_idx + 1;
                         
                         // Handle row counter
-                        if (print_col + 1 >= dim_n) begin
+                        if (print_col + 1 >= {1'b0, dim_n}) begin
                             print_col <= 4'd0;
                             print_row <= print_row + 1;
                         end
 
                         // Check if more elements to print
                         if (print_idx + 1 < dim_m * dim_n) begin
-                            mem_addr <= SLOT0_BASE + print_idx + 1;
+                            mem_addr <= (current_slot == 2'd0 ? SLOT0_BASE : SLOT1_BASE) + print_idx + 1;
                             state <= S_DISP_READ_WAIT;
                         end else begin
                             state <= S_DISP_DONE;
@@ -343,8 +444,21 @@ module ctrl_fsm (
                 end
                 
                 S_DISP_READ_WAIT: begin
-                    // Wait one cycle for RAM access
-                    state <= S_DISP_LATCH;
+                    // Print matrix ID header first if not already printed
+                    if (!header_printed) begin
+                        start_print <= 1'b1;
+                        print_type <= 4'd6;  // TYPE_HEADER: prints "M#X:"
+                        // Use slot ID for header
+                        print_val <= {24'd0, (current_slot == 2'd0) ? slot0_id : slot1_id};
+                        header_printed <= 1'b1;
+                        // Stay in this state to wait for print_done,
+                        // then continue to memory read
+                    end else if (print_done || !print_busy) begin
+                        // Header printed or no print in progress
+                        // Wait one cycle for RAM access
+                        print_busy <= 1'b0;
+                        state <= S_DISP_LATCH;
+                    end
                 end
 
                 S_DISP_LATCH: begin
@@ -357,7 +471,21 @@ module ctrl_fsm (
                 end
 
                 S_DISP_DONE: begin
-                    state <= S_MAIN_MENU;
+                    // Check if we need to print Slot 1
+                    if (current_slot == 2'd0 && slot1_m > 3'd0) begin
+                        // Move to Slot 1
+                        current_slot <= 2'd1;
+                        dim_m <= slot1_m;
+                        dim_n <= slot1_n;
+                        mem_addr <= SLOT1_BASE;
+                        print_idx <= 7'd0;
+                        print_row <= 4'd0;
+                        print_col <= 4'd0;
+                        header_printed <= 1'b0;  // Reset for Slot 1 header
+                        state <= S_DISP_READ_WAIT;
+                    end else begin
+                        state <= S_MAIN_MENU;
+                    end
                 end
 
                 S_OP_SELECT_TYPE: begin
@@ -397,10 +525,16 @@ module ctrl_fsm (
                         op_n <= dim_n;
                     end else begin
                         is_conv <= 1'b0;
-                        op_m <= dim_m;
-                        op_n <= dim_n;
+                        if (op_mode == OP_MATMULT) begin
+                            op_m <= slot0_m;
+                            op_n <= slot0_n;
+                            op_p <= slot1_n;
+                        end else begin
+                            op_m <= dim_m;
+                            op_n <= dim_n;
+                            op_p <= dim_n;
+                        end
                     end
-                    op_p <= dim_n;
                     addr_a <= SLOT0_BASE;
                     addr_b <= SLOT1_BASE;
                     addr_c <= SLOT2_BASE;
@@ -439,6 +573,15 @@ module ctrl_fsm (
                                 start_print <= 1'b1;
                                 print_type <= 4'd4; // Space
                             end
+                        end else if (op_mode == OP_MATMULT) begin
+                            // MatMult result is op_m x op_p
+                            if (print_col + 1 >= {1'b0, op_p}) begin
+                                start_print <= 1'b1;
+                                print_type <= 4'd3; // Newline
+                            end else begin
+                                start_print <= 1'b1;
+                                print_type <= 4'd4; // Space
+                            end
                         end else begin
                             if (print_col + 1 >= {1'b0, op_n}) begin
                                 start_print <= 1'b1;
@@ -468,6 +611,19 @@ module ctrl_fsm (
                             end
                             // Check if more elements to print (80 total)
                             if (print_idx < 7'd79) begin
+                                mem_addr <= SLOT2_BASE + print_idx + 1;
+                                state <= S_SHOW_READ_WAIT;
+                            end else begin
+                                state <= S_BACK_TO_MENU;
+                            end
+                        end else if (op_mode == OP_MATMULT) begin
+                            // MatMult result is op_m x op_p
+                            if (print_col + 1 >= {1'b0, op_p}) begin
+                                print_col <= 4'd0;
+                                print_row <= print_row + 1;
+                            end
+                            // Check if more elements to print (op_m * op_p)
+                            if (print_idx + 1 < op_m * op_p) begin
                                 mem_addr <= SLOT2_BASE + print_idx + 1;
                                 state <= S_SHOW_READ_WAIT;
                             end else begin

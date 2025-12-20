@@ -28,6 +28,7 @@ module uart_display (
     localparam TYPE_NEWLINE = 4'd3;
     localparam TYPE_SPACE   = 4'd4;
     localparam TYPE_CHAR    = 4'd5;
+    localparam TYPE_HEADER  = 4'd6;  // Matrix header "M#X:" where X is print_value[7:0]
     
     localparam ALIGN_WIDTH  = 6; // Fixed column width for left alignment
 
@@ -91,6 +92,18 @@ module uart_display (
                         TYPE_CHAR: begin
                             buffer[0] <= print_value[7:0];
                             buf_len <= 1;
+                            state <= S_PRINT_REQ;
+                            print_idx <= 0;
+                        end
+                        TYPE_HEADER: begin
+                            // Print "M#X:\r\n" where X is print_value[7:0] (1-9)
+                            buffer[0] <= 8'h4D;  // 'M'
+                            buffer[1] <= 8'h23;  // '#'
+                            buffer[2] <= print_value[7:0] + 8'h30;  // digit 0-9
+                            buffer[3] <= 8'h3A;  // ':'
+                            buffer[4] <= 8'h0D;  // '\r'
+                            buffer[5] <= 8'h0A;  // '\n'
+                            buf_len <= 6;
                             state <= S_PRINT_REQ;
                             print_idx <= 0;
                         end

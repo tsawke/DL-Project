@@ -59,12 +59,15 @@
                     <div class="control-group">
                         <label>DIMENSIONS (RxC)</label>
                         <div class="dual-input">
-                            <input type="number" id="dim-m" min="1" max="5" value="3" placeholder="M">
-                            <span class="x-divider">×</span>
-                            <input type="number" id="dim-n" min="1" max="5" value="3" placeholder="N">
+                            <input id="dim-m" type="number" class="dim-input" value="3" min="1" max="5"
+                                placeholder="1-5">
+                            <span class="dim-x">×</span>
+                            <input id="dim-n" type="number" class="dim-input" value="3" min="1" max="5"
+                                placeholder="1-5">
                         </div>
                         <button id="gen-grid-btn" class="action-btn">GENERATE GRID</button>
                         <button id="rand-grid-btn" class="action-btn">RANDOM FILL</button>
+                        <button id="fpga-gen-btn" class="action-btn special">FPGA AUTO-GEN</button>
                     </div>
 
                     <!-- Dynamic Input Grid -->
@@ -89,8 +92,10 @@
                     <div class="control-group">
                         <label>EXPECTED OPERATION / GUIDE MODE</label>
                         <select id="op-select" class="cyber-select">
+                            <option value="input">INPUT (SW:000)</option>
+                            <option value="gen">RANDOM GEN (SW:001)</option>
+                            <option value="echo">ECHO/DISPLAY (SW:010)</option>
                             <option value="add">ADDITION (SW:001)</option>
-                            <option value="sub">SUBTRACTION (SW:?)</option>
                             <option value="mult">MULTIPLICATION (SW:011)</option>
                             <option value="scalar">SCALAR MULT (SW:010)</option>
                             <option value="trans">TRANSPOSE (SW:000)</option>
@@ -119,15 +124,39 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- Slot Monitor (Shadow State) -->
+                    <div class="slot-monitor">
+                        <h4>SYSTEM MEMORY (SHADOW)</h4>
+                        <div class="slot-grid">
+                            <div class="slot-card" id="slot-0">
+                                <div class="slot-label">SLOT A</div>
+                                <div class="slot-content empty">EMPTY</div>
+                                <div class="slot-dim"></div>
+                            </div>
+                            <div class="slot-card" id="slot-1">
+                                <div class="slot-label">SLOT B</div>
+                                <div class="slot-content empty">EMPTY</div>
+                                <div class="slot-dim"></div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Quick Command Helper (Shortcuts) -->
                 <div class="helper-panel">
                     <h3>QUICK COMMANDS</h3>
                     <div class="cmd-grid">
-                        <button class="cmd-chip" data-cmd="1 3 2">GEN 2x 1x3</button>
-                        <button class="cmd-chip" data-cmd="-1 0 1 -2 0 2 -1 0 1">SOBEL KER</button>
-                        <button class="cmd-chip" data-cmd="1 1 1 1 1 1 1 1 1">ONES KER</button>
+                        <button class="cmd-chip" data-cmd="FUNC:RAND_GEN">GEN 2x ?x?</button>
+                        <button class="cmd-chip" data-cmd="-1 0 1 -2 0 2 -1 0 1">SOBEL LE</button>
+                        <button class="cmd-chip" data-cmd="5">SCALAR 5</button>
+                        <button class="cmd-chip" data-cmd="FUNC:ID_3x3">ID 3x3</button>
+                    </div>
+                    <!-- Manual Input -->
+                    <div class="manual-cmd-box" style="margin-top: 10px; display: flex; gap: 5px;">
+                        <input type="text" id="manual-cmd-input" class="cmd-input"
+                            style="width: 100%; text-align: left; padding: 0 10px;" placeholder="Raw CMD / Scalar...">
+                        <button id="manual-send-btn" class="cyber-btn" style="min-width: 60px;">TX</button>
                     </div>
                 </div>
             </section>
@@ -176,6 +205,19 @@
                 <h4>TROUBLESHOOTING</h4>
                 <p>- If OFFLINE: Close PuTTY/Vivado.</p>
                 <p>- If Protocol Error: Reset Board (PROG_B).</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Verification Details Modal -->
+    <div id="verify-modal" class="overlay hidden">
+        <div class="modal-box large">
+            <div class="modal-header">
+                <h3>CALCULATION ANALYSIS</h3>
+                <button class="close-modal" data-target="verify-modal">×</button>
+            </div>
+            <div class="modal-content" id="verify-modal-content">
+                <!-- Dynamic Content -->
             </div>
         </div>
     </div>

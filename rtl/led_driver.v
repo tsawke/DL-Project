@@ -21,6 +21,6 @@ module led_driver (
     assign led[2:0] = fsm_state_debug[2:0];  // Show FSM state
     assign led[5:3] = sw_debug;               // Show raw switch values
     assign led[6] = btn_confirm_debug;        // S0 button
-    assign led[7] = uart_rx_active;
+    assign led[7] = error_flag;               // Error indicator (K1)
 
 endmodule
