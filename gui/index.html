@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FPGA Matrix Core | Control Link</title>
+    <!-- Cache-busting added to ensure new styles/scripts load -->
+    <link rel="stylesheet" href="style.css?v=2">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700&family=Share+Tech+Mono&display=swap"
+        rel="stylesheet">
+</head>
+
+<body>
+    <div class="scanline"></div>
+    <canvas id="bg-canvas"></canvas>
+    <div class="app-container">
+        <!-- Header Section -->
+        <header>
+            <div class="logo-area">
+                <div class="logo-icon"></div>
+                <h1>MATRIX <span class="accent">CORE</span></h1>
+            </div>
+            <div class="status-panel">
+                <div class="theme-selector">
+                    <label for="theme-select">THEME</label>
+                    <select id="theme-select" class="cyber-select">
+                        <option value="cyberpunk">CYBERPUNK</option>
+                        <option value="matrix">THE MATRIX</option>
+                        <option value="scifi-light">SCI-FI LIGHT</option>
+                    </select>
+                </div>
+                <div class="status-item">
+                    <span class="label">LINK STATUS</span>
+                    <span id="connection-status" class="value disconnected">OFFLINE</span>
+                </div>
+                <button id="connect-btn" class="cyber-btn">
+                    <span class="btn-content">INITIALIZE LINK</span>
+                    <span class="btn-glitch"></span>
+                </button>
+                <button id="help-btn" class="icon-btn" title="Help">?</button>
+            </div>
+        </header>
+
+        <!-- Main Workspace -->
+        <main>
+            <!-- Left Panel: Controls & Input -->
+            <section class="control-panel">
+                <div class="panel-header">
+                    <h2>COMMAND INPUT</h2>
+                    <div class="mode-selector">
+                        <button class="mode-btn active" data-mode="input">INPUT</button>
+                        <button class="mode-btn" data-mode="calc">CALC</button>
+                    </div>
+                </div>
+
+                <div class="input-area">
+                    <!-- Matrix Dimension Input -->
+                    <div class="control-group">
+                        <label>DIMENSIONS (RxC)</label>
+                        <div class="dual-input">
+                            <input type="number" id="dim-m" min="1" max="5" value="3" placeholder="M">
+                            <span class="x-divider">×</span>
+                            <input type="number" id="dim-n" min="1" max="5" value="3" placeholder="N">
+                        </div>
+                        <button id="gen-grid-btn" class="action-btn">GENERATE GRID</button>
+                        <button id="rand-grid-btn" class="action-btn">RANDOM FILL</button>
+                    </div>
+
+                    <!-- Dynamic Input Grid -->
+                    <div id="matrix-input-container" class="matrix-grid-container">
+                        <div class="empty-state">SETUP DIMENSIONS TO BEGIN</div>
+                    </div>
+
+                    <!-- Quick Actions -->
+                    <div class="action-bar">
+                        <button id="send-btn" class="cyber-btn primary">
+                            TRANSMIT DATA
+                        </button>
+                        <button id="clear-btn" class="cyber-btn danger">
+                            CLEAR
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Verification Panel -->
+                <div class="helper-panel">
+                    <h3>VERIFICATION & SIMULATOR</h3>
+                    <div class="control-group">
+                        <label>EXPECTED OPERATION / GUIDE MODE</label>
+                        <select id="op-select" class="cyber-select">
+                            <option value="add">ADDITION (SW:001)</option>
+                            <option value="sub">SUBTRACTION (SW:?)</option>
+                            <option value="mult">MULTIPLICATION (SW:011)</option>
+                            <option value="scalar">SCALAR MULT (SW:010)</option>
+                            <option value="trans">TRANSPOSE (SW:000)</option>
+                            <option value="conv">CONVOLUTION (SW:100)</option>
+                        </select>
+                    </div>
+
+                    <!-- Smart Hint Box -->
+                    <div class="hint-container">
+                        <div class="hint-header">
+                            <span class="hint-title"><span class="hint-icon">➤</span> MISSION GUIDE</span>
+                            <!-- Angular Toggle Button (Pure CSS Shape) -->
+                            <div id="toggle-hint-btn" class="toggle-hint-btn"></div>
+                        </div>
+                        <div id="hint-content" class="hint-content">
+                            <div id="smart-hint-text">Select a mode to see instructions.</div>
+                        </div>
+                    </div>
+
+                    <div class="status-panel-small">
+                        <div class="status-row">
+                            <span>RESULT CHECK:</span>
+                            <div class="chk-group">
+                                <span id="verify-status" class="value-text">PENDING</span>
+                                <button id="verify-details-btn" class="cmd-chip hidden">DETAILS</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Command Helper (Shortcuts) -->
+                <div class="helper-panel">
+                    <h3>QUICK COMMANDS</h3>
+                    <div class="cmd-grid">
+                        <button class="cmd-chip" data-cmd="1 3 2">GEN 2x 1x3</button>
+                        <button class="cmd-chip" data-cmd="-1 0 1 -2 0 2 -1 0 1">SOBEL KER</button>
+                        <button class="cmd-chip" data-cmd="1 1 1 1 1 1 1 1 1">ONES KER</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Panel: Terminal Output & Visualization -->
+            <section class="display-panel">
+                <div class="panel-header">
+                    <h2>DATA STREAM</h2>
+                    <button id="clear-log-btn" class="icon-btn" title="Clear Log">×</button>
+                </div>
+
+                <div id="terminal-output" class="terminal-window">
+                    <div class="log-line system">SYSLOG: WAITING FOR UPLINK...</div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer Info -->
+        <footer>
+            <div class="sys-info">
+                <span>FPGA CONTROLLER V1.0</span>
+                <span>BAUD: 115200</span>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="help-modal" class="overlay hidden">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>OPERATOR MANUAL</h3>
+                <button class="close-modal">×</button>
+            </div>
+            <div class="modal-content">
+                <h4>STEP 1: HARDWARE SETUP</h4>
+                <p>1. Connect EGO1 Board via USB.</p>
+                <p>2. Select Operation Mode using Switches (SW7-5).</p>
+                <p>3. Press <strong>S0</strong> to Confirm Mode.</p>
+
+                <h4>STEP 2: WEB UI</h4>
+                <p>1. Click <strong>INITIALIZE LINK</strong> to connect.</p>
+                <p>2. Set Matrix Dimensions and fill values.</p>
+                <p>3. Click <strong>TRANSMIT DATA</strong> to send.</p>
+                <p>4. Check <strong>DATA STREAM</strong> for results.</p>
+
+                <h4>TROUBLESHOOTING</h4>
+                <p>- If OFFLINE: Close PuTTY/Vivado.</p>
+                <p>- If Protocol Error: Reset Board (PROG_B).</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js?v=2"></script>
+</body>
+
+</html>
