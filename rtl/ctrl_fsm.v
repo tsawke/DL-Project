@@ -381,6 +381,19 @@ module ctrl_fsm (
                 end
 
                 S_GEN_DONE: begin
+                    // Save slot dimensions and assign IDs for generated matrices
+                    // rng_cnt was the number of matrices to generate (1 or 2)
+                    slot0_m <= rng_rows;
+                    slot0_n <= rng_cols;
+                    slot0_id <= next_matrix_id;
+                    if (rng_cnt >= 2'd2) begin
+                        slot1_m <= rng_rows;
+                        slot1_n <= rng_cols;
+                        slot1_id <= next_matrix_id + 1;
+                        next_matrix_id <= next_matrix_id + 2;
+                    end else begin
+                        next_matrix_id <= next_matrix_id + 1;
+                    end
                     state <= S_MAIN_MENU;
                 end
 
@@ -446,17 +459,22 @@ module ctrl_fsm (
                 S_DISP_READ_WAIT: begin
                     // Print matrix ID header first if not already printed
                     if (!header_printed) begin
-                        start_print <= 1'b1;
-                        print_type <= 4'd6;  // TYPE_HEADER: prints "M#X:"
-                        // Use slot ID for header
-                        print_val <= {24'd0, (current_slot == 2'd0) ? slot0_id : slot1_id};
-                        header_printed <= 1'b1;
-                        // Stay in this state to wait for print_done,
-                        // then continue to memory read
-                    end else if (print_done || !print_busy) begin
-                        // Header printed or no print in progress
-                        // Wait one cycle for RAM access
-                        print_busy <= 1'b0;
+                        if (!print_busy) begin
+                            // Start printing header
+                            start_print <= 1'b1;
+                            print_type <= 4'd6;  // TYPE_HEADER: prints "M#X:"
+                            // Use slot ID for header
+                            print_val <= {24'd0, (current_slot == 2'd0) ? slot0_id : slot1_id};
+                            print_busy <= 1'b1;
+                        end else if (print_done) begin
+                            // Header print completed
+                            header_printed <= 1'b1;
+                            print_busy <= 1'b0;
+                            start_print <= 1'b0;
+                        end
+                    end else begin
+                        // Header already printed, proceed to read memory
+                        // Wait one cycle for RAM access then go to latch
                         state <= S_DISP_LATCH;
                     end
                 end

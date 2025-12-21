@@ -344,6 +344,10 @@ const UIManager = {
         const div = document.createElement('div');
         div.className = `log-line ${type}`;
 
+        if (msg.trim().startsWith('M#')) {
+            SlotManager.rxBuffer = []; // Reset buffer on new matrix header
+        }
+
         if (isMatrixRow && type === 'rx') {
             div.className += ' matrix-row';
             const nums = msg.trim().split(/\s+/).map(Number);

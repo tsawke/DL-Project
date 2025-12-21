@@ -1,7 +1,7 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 ---------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2025.1 (win64) Build 6140274 Thu May 22 00:12:29 MDT 2025
-| Date         : Sun Dec 21 04:26:04 2025
+| Date         : Sun Dec 21 23:39:39 2025
 | Host         : Dell-Inspiron-5518 running 64-bit major release  (build 9200)
 | Command      : report_utilization -file synthesis_utilization.rst
 | Design       : matrix_calc_top
@@ -31,13 +31,13 @@ Table of Contents
 +-------------------------+------+-------+------------+-----------+-------+
 |        Site Type        | Used | Fixed | Prohibited | Available | Util% |
 +-------------------------+------+-------+------------+-----------+-------+
-| Slice LUTs*             | 1520 |     0 |          0 |     20800 |  7.31 |
-|   LUT as Logic          | 1520 |     0 |          0 |     20800 |  7.31 |
+| Slice LUTs*             | 1458 |     0 |          0 |     20800 |  7.01 |
+|   LUT as Logic          | 1458 |     0 |          0 |     20800 |  7.01 |
 |   LUT as Memory         |    0 |     0 |          0 |      9600 |  0.00 |
-| Slice Registers         | 1444 |     0 |          0 |     41600 |  3.47 |
-|   Register as Flip Flop | 1444 |     0 |          0 |     41600 |  3.47 |
+| Slice Registers         | 1408 |     0 |          0 |     41600 |  3.38 |
+|   Register as Flip Flop | 1408 |     0 |          0 |     41600 |  3.38 |
 |   Register as Latch     |    0 |     0 |          0 |     41600 |  0.00 |
-| F7 Muxes                |   34 |     0 |          0 |     16300 |  0.21 |
+| F7 Muxes                |   33 |     0 |          0 |     16300 |  0.20 |
 | F8 Muxes                |   12 |     0 |          0 |      8150 |  0.15 |
 +-------------------------+------+-------+------------+-----------+-------+
 * Warning! The Final LUT count, after physical optimizations and full implementation, is typically lower. Run opt_design after synthesis, if not already completed, for a more realistic count.
@@ -57,10 +57,10 @@ Warning! For any ECO changes, please run place_design if there are unplaced inst
 | 0     |            _ |         Set |            - |
 | 0     |            _ |       Reset |            - |
 | 0     |          Yes |           - |            - |
-| 15    |          Yes |           - |          Set |
-| 581   |          Yes |           - |        Reset |
+| 13    |          Yes |           - |          Set |
+| 555   |          Yes |           - |        Reset |
 | 0     |          Yes |         Set |            - |
-| 848   |          Yes |       Reset |            - |
+| 840   |          Yes |       Reset |            - |
 +-------+--------------+-------------+--------------+
 
 
@@ -153,18 +153,18 @@ Warning! For any ECO changes, please run place_design if there are unplaced inst
 +----------+------+---------------------+
 | Ref Name | Used | Functional Category |
 +----------+------+---------------------+
-| FDRE     |  848 |        Flop & Latch |
-| LUT6     |  675 |                 LUT |
-| FDCE     |  581 |        Flop & Latch |
-| LUT2     |  485 |                 LUT |
-| LUT5     |  281 |                 LUT |
+| FDRE     |  840 |        Flop & Latch |
+| LUT6     |  626 |                 LUT |
+| FDCE     |  555 |        Flop & Latch |
+| LUT2     |  440 |                 LUT |
+| LUT5     |  261 |                 LUT |
+| LUT4     |  230 |                 LUT |
 | LUT3     |  213 |                 LUT |
-| LUT4     |  201 |                 LUT |
-| CARRY4   |  138 |          CarryLogic |
-| LUT1     |   39 |                 LUT |
-| MUXF7    |   34 |               MuxFx |
+| CARRY4   |  130 |          CarryLogic |
+| LUT1     |   37 |                 LUT |
+| MUXF7    |   33 |               MuxFx |
 | OBUF     |   25 |                  IO |
-| FDPE     |   15 |        Flop & Latch |
+| FDPE     |   13 |        Flop & Latch |
 | MUXF8    |   12 |               MuxFx |
 | IBUF     |    7 |                  IO |
 | DSP48E1  |    3 |    Block Arithmetic |
