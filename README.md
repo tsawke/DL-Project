@@ -49,23 +49,24 @@ The design follows a modular architecture separating Control, Data Path, and I/O
 *   **Interface**: Micro-USB (UART)
 
 ### 4.2 Switch & Button Controls
-The system mode is controlled by the 8 slide switches (`SW`) and 5 push buttons (`BTN`).
+The system uses `SW[7:5]` for both **Main Mode** selection and **Operation Type** selection (Context Sensitive).
 
 | Component | Function | Description |
 | :--- | :--- | :--- |
-| **SW[7:5]** | **Mode Select** | System Operation Mode |
+| **SW[7:5]** | **Main Mode Select** | *Select Mode -> Press BTN0* |
 | `000` | Input Mode | Receive matrix data from GUI/UART. |
 | `001` | Gen Mode | Fill slots with Random Numbers. |
 | `002` | Echo Mode | Print stored matrices to Terminal. |
-| `003` | Calc Mode | Perform Arithmetic Operation. |
-| **SW[4:0]** | **Sub-Mode** | Specific Operation (when in Calc Mode) |
-| `00001` | Addition | $A + B$ |
-| `00010` | Scalar | $k \times A$ |
-| `00011` | Multiply | $A \times B$ (Matrix Mult) |
-| `00100` | Conv2D | Image Convolution |
-| `01000` | Transpose | $A^T$ |
-| **BTN[0]** | **Confirm** | Execute the selected command. |
-| **BTN[1]** | **Reset** | Soft System Reset. |
+| `003` | **Calc Entry** | Enter Calculation Sub-menu. |
+| `004` | Config Mode | System Configuration settings. |
+| **SW[7:5]** | **Calc Sub-Mode** | *Active only after entering Calc Mode* |
+| `000` | Transpose | $A^T$ |
+| `001` | Addition | $A + B$ |
+| `010` | Scalar | $k \times A$ (Use `SW[3:0]` for scalar value 0-9) |
+| `011` | Multiply | $A \times B$ |
+| `100` | Conv2D | Image Convolution |
+| **BTN[0]** | **Confirm (S0)** | Execute selected command / Confirm selection. |
+| **S6 (P15)** | **Hard Reset** | Main System Reset (Active Low). |
 
 ---
 
@@ -104,6 +105,8 @@ The project includes a Google Chrome/Edge compatible Web Interface powered by th
 ## 7. Directory Structure
 
 ```
+├── docs/               # Project Documentation & Manuals
+├── assets/             # Images & Resources
 ├── rtl/                # Verilog Source Code
 │   ├── ctrl_fsm.v      # State Machine
 │   ├── conv2d.v        # CNN Accelerator
@@ -117,5 +120,8 @@ The project includes a Google Chrome/Edge compatible Web Interface powered by th
 │   └── style.css
 ├── build.bat           # Build Automation
 ├── program_fpga.bat    # Programming Script
+├── start_gui.bat       # Web Server Launcher
+├── constraints.xdc     # Pin Mappings (EGO1)
+├── settings.json       # Project Configuration
 └── README.md           # Documentation
 ```
