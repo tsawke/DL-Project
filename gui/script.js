@@ -84,51 +84,125 @@ class SerialManager {
 }
 
 const SlotManager = {
-    currentSlot: 0,
-    slots: [null, null], // Store {m, n, data}
+    // Size-based storage: Map of 'MxN' -> [{m, n, id, data}, ...]
+    // Each size can have up to MAX_PER_SIZE matrices
+    storage: new Map(),
+    MAX_PER_SIZE: 2,
+    nextId: 1,
+
+    // Legacy slots for backward compatibility with VerificationManager
+    slots: [null, null],
 
     updateGUI() {
-        this.slots.forEach((matrix, i) => {
-            const el = document.getElementById(`slot-${i}`);
-            if (!el) return;
-            const content = el.querySelector('.slot-content');
-            const dim = el.querySelector('.slot-dim');
+        const el0 = document.getElementById('slot-0');
+        const el1 = document.getElementById('slot-1');
+        if (!el0 || !el1) return;
 
-            if (!matrix) {
-                content.textContent = 'EMPTY';
-                content.className = 'slot-content empty';
-                dim.textContent = '';
-            } else {
-                let text = '';
-                // Expanded Preview limits
-                for (let r = 0; r < Math.min(matrix.m, 6); r++) {
-                    for (let c = 0; c < Math.min(matrix.n, 8); c++) {
-                        text += String(matrix.data[r * matrix.n + c]).padStart(3, ' ');
-                    }
-                    text += '\n';
+        // Get shadow-specific dimension (separate from input dimensions)
+        const shadowM = document.getElementById('shadow-m');
+        const shadowN = document.getElementById('shadow-n');
+        const m = shadowM ? (parseInt(shadowM.value) || 3) : 3;
+        const n = shadowN ? (parseInt(shadowN.value) || 3) : 3;
+        const key = `${m}x${n}`;
+        const sizeData = this.storage.get(key) || [];
+
+        // Update count display
+        const countEl = document.getElementById('shadow-count');
+        if (countEl) {
+            countEl.textContent = `${sizeData.length}/${this.MAX_PER_SIZE} stored`;
+        }
+
+        // Update Slot A (first matrix of this size)
+        const content0 = el0.querySelector('.slot-content');
+        const dim0 = el0.querySelector('.slot-dim');
+        const label0 = el0.querySelector('.slot-label');
+        if (sizeData.length >= 1) {
+            const mat = sizeData[0];
+            let text = '';
+            for (let r = 0; r < Math.min(mat.m, 5); r++) {
+                for (let c = 0; c < Math.min(mat.n, 5); c++) {
+                    text += String(mat.data[r * mat.n + c]).padStart(4, ' ');
                 }
-                if (matrix.m > 6 || matrix.n > 8) text += '...';
-
-                content.textContent = text;
-                content.className = 'slot-content';
-                dim.textContent = `${matrix.m}x${matrix.n}`;
+                text += '\n';
             }
-        });
+            content0.textContent = text;
+            content0.className = 'slot-content';
+            dim0.textContent = `${mat.m}x${mat.n}`;
+            label0.textContent = `M#${mat.id} (${key} #1)`;
+        } else {
+            content0.textContent = 'EMPTY';
+            content0.className = 'slot-content empty';
+            dim0.textContent = '';
+            label0.textContent = `${key} #1`;
+        }
+
+        // Update Slot B (second matrix of this size)
+        const content1 = el1.querySelector('.slot-content');
+        const dim1 = el1.querySelector('.slot-dim');
+        const label1 = el1.querySelector('.slot-label');
+        if (sizeData.length >= 2) {
+            const mat = sizeData[1];
+            let text = '';
+            for (let r = 0; r < Math.min(mat.m, 5); r++) {
+                for (let c = 0; c < Math.min(mat.n, 5); c++) {
+                    text += String(mat.data[r * mat.n + c]).padStart(4, ' ');
+                }
+                text += '\n';
+            }
+            content1.textContent = text;
+            content1.className = 'slot-content';
+            dim1.textContent = `${mat.m}x${mat.n}`;
+            label1.textContent = `M#${mat.id} (${key} #2)`;
+        } else {
+            content1.textContent = 'EMPTY';
+            content1.className = 'slot-content empty';
+            dim1.textContent = '';
+            label1.textContent = `${key} #2`;
+        }
+
+        // Update legacy slots for verification
+        this.slots[0] = sizeData[0] || null;
+        this.slots[1] = sizeData[1] || null;
     },
 
     save(matrix) {
-        if (!this.slots[0]) {
-            this.slots[0] = matrix;
-        } else if (!this.slots[1]) {
-            this.slots[1] = matrix;
-        } else {
-            this.slots[0] = this.slots[1];
-            this.slots[1] = matrix;
+        const key = `${matrix.m}x${matrix.n}`;
+        if (!this.storage.has(key)) {
+            this.storage.set(key, []);
         }
+        const arr = this.storage.get(key);
+
+        // Assign ID
+        matrix.id = this.nextId++;
+
+        // FIFO overwrite when at limit
+        if (arr.length >= this.MAX_PER_SIZE) {
+            arr.shift();  // Remove oldest
+        }
+        arr.push(matrix);
+
         this.updateGUI();
     },
 
+    getBySize(m, n, index = 0) {
+        const key = `${m}x${n}`;
+        const arr = this.storage.get(key);
+        if (!arr || index >= arr.length) return null;
+        return arr[index];
+    },
+
+    getAllSizes() {
+        const result = [];
+        for (const [key, arr] of this.storage) {
+            const [m, n] = key.split('x').map(Number);
+            result.push({ m, n, count: arr.length });
+        }
+        return result;
+    },
+
     reset() {
+        this.storage.clear();
+        this.nextId = 1;
         this.slots = [null, null];
         this.updateGUI();
     },
@@ -136,39 +210,43 @@ const SlotManager = {
     // RX Capture State
     rxBuffer: [],
     lastRxTime: 0,
+    pendingM: 0,
+    pendingN: 0,
 
     processRxLine(nums) {
         const now = Date.now();
-        if (now - this.lastRxTime > 1000) this.rxBuffer = []; // Timeout reset
+        if (now - this.lastRxTime > 2000) {
+            this.rxBuffer = [];
+            // Use dimensions from input fields
+            this.pendingM = parseInt(document.getElementById('dim-m').value) || 3;
+            this.pendingN = parseInt(document.getElementById('dim-n').value) || 3;
+        }
         this.lastRxTime = now;
 
         this.rxBuffer.push(...nums);
+        const total = this.pendingM * this.pendingN;
 
-        // Check against current dimensions
-        const m = parseInt(document.getElementById('dim-m').value) || 3;
-        const n = parseInt(document.getElementById('dim-n').value) || 3;
-        const total = m * n;
+        if (this.rxBuffer.length >= total) {
+            // Check current mode - only store for input/gen/echo modes
+            const op = document.getElementById('op-select').value;
+            const shouldStore = ['input', 'gen', 'echo'].includes(op);
 
-        if (this.rxBuffer.length === total) {
-            // Check if this is Slot A or Slot B based on timing
-            const isSequential = (Date.now() - (this.lastSlot0Time || 0) < 3000); // 3s window
-
-            if (!isSequential) {
-                // First matrix -> Slot A
-                this.slots[0] = { m, n, data: [...this.rxBuffer] };
-                this.lastSlot0Time = Date.now();
-                UIManager.log(`SYS: Captured Slot A (${m}x${n})`, 'system');
+            if (shouldStore) {
+                // Capture complete matrix to shadow storage
+                const matrix = {
+                    m: this.pendingM,
+                    n: this.pendingN,
+                    data: this.rxBuffer.slice(0, total)
+                };
+                this.save(matrix);
+                console.log(`Stored matrix ${this.pendingM}x${this.pendingN} (mode: ${op})`);
             } else {
-                // Second matrix in sequence -> Slot B
-                this.slots[1] = { m, n, data: [...this.rxBuffer] };
-                UIManager.log(`SYS: Captured Slot B (${m}x${n})`, 'system');
-                this.lastSlot0Time = 0; // Reset
+                // Operation result - don't store, just log
+                console.log(`Received result (mode: ${op}), not storing in shadow`);
             }
 
-            this.updateGUI();
-            this.rxBuffer = [];
-        } else if (this.rxBuffer.length > total) {
-            this.rxBuffer = []; // Over-run, reset
+            // Keep remaining data for next matrix
+            this.rxBuffer = this.rxBuffer.slice(total);
         }
     }
 };
@@ -223,6 +301,10 @@ const UIManager = {
                 input.value = '';
             }
         });
+
+        // Update slot display when shadow dimensions change
+        document.getElementById('shadow-m').addEventListener('change', () => SlotManager.updateGUI());
+        document.getElementById('shadow-n').addEventListener('change', () => SlotManager.updateGUI());
 
         this.generateInputGrid();
         HelpManager.updateHint();
@@ -315,6 +397,7 @@ const UIManager = {
 
     async sendQuickCommand(cmd) {
         if (!this.serial.isConnected) return;
+        if (!cmd) return; // Guard against undefined cmd
 
         // Handle Special Functions
         if (cmd.startsWith('FUNC:')) {
@@ -339,7 +422,8 @@ const UIManager = {
 
     log(msg, type) {
         const term = document.getElementById('terminal-output');
-        const isMatrixRow = /^[\d\-\s]+$/.test(msg.trim()) && msg.trim().split(/\s+/).length > 2;
+        // Allow single numbers (convolution output) if strictly numeric
+        const isMatrixRow = /^[\d\-\s]+$/.test(msg.trim()) && msg.trim().length > 0;
 
         const div = document.createElement('div');
         div.className = `log-line ${type}`;
@@ -395,21 +479,19 @@ const HelpManager = {
 1. **ENTER MODE**: SW[7:5]=000 -> Press S0.
 2. **FORMAT**: Single line: M N e1 e2 e3...
    - M=rows (1-5), N=cols (1-5)
-   - Elements follow, separated by space
+   - Elements follow 0-9 (Values > 9 trigger ERROR)
    - Missing elements filled with 0
-   - Extra elements ignored
 3. **SEND**: Type in terminal or use Quick Board.
-4. **ERROR**: LED7 ON = invalid input, re-enter entire line.
+4. **ERROR**: LED7 ON = Invalid Dim or Value (>9).
 5. **OUTPUT**: Matrix saved with auto ID (M#1, M#2...).`,
 
             'echo': `MODE: ECHO/DISPLAY (SW:010)
 1. **ENTER MODE**: SW[7:5]=010 -> Press S0.
-2. **OUTPUT**: Terminal shows both slots:
-   M#1:
-   [Slot0 matrix data]
-   M#2:
-   [Slot1 matrix data]
-3. **NOTE**: ID assigned when matrix was stored.`,
+2. **FILTER (Optional)**: Send "M N" to show only MxN matrices.
+   Or press S0 directly to show ALL matrices.
+3. **STATS**: Shows count per size (e.g. 3x3x2).
+4. **OUTPUT**: Displays stored matrices with IDs.
+5. **NOTE**: Size-based storage (max 2 per size).`,
 
             'gen': `MODE: RANDOM GEN (SW:001)
 1. **ENTER MODE**: SW[7:5]=001 -> Press S0.
@@ -417,49 +499,57 @@ const HelpManager = {
 3. **EXECUTE**: Click "FPGA AUTO-GEN".
    - Sends "M N 2" command.
    - Board generates 2 random matrices.
-4. **VERIFY**: Use Mode 010 (Echo) to display slots.`,
+4. **ALLOCATION**: Smart Scan (Reuses matching, then Empty).
+5. **OVERWRITE**: Only overwrites if ALL 16 slots full/mismatched.
+6. **VERIFY**: Use Mode 010 (Echo) to display slots.`,
 
             'add': `MODE: ADDITION (SW:011 -> SW:001)
-1. **PREP A**: Mode 000 (SW:000) -> S0.
-   - Send Matrix A (Slot0).
-2. **PREP B**: Mode 000 (SW:000) -> S0.
-   - Send Matrix B (Slot1).
-3. **CALC MODE**: SW[7:5]=011 -> Press S0.
-4. **OP SELECT**: SW[7:5]=001 (Add) -> Press S0.
-5. **CONFIRM**: Press S0 again (Confirm Operands).
-6. **RESULT**: Watch Terminal.`,
+1. **PREP**: Store 2 same-size matrices.
+2. **CALC MODE**: SW[7:5]=011 -> Press S0.
+3. **OP SELECT**: SW[7:5]=001 (Add) -> Press S0.
+4. **SELECT** (2 ways):
+   a) **AUTO**: Press S0 directly
+   b) **MANUAL**: Send M N X twice:
+      - M=rows, N=cols, X=index (1 or 2)
+      - Example: 3 3 1 -> first 3x3 matrix
+5. **RESULT**: Watch Terminal.`,
 
             'mult': `MODE: MATMUL (SW:011 -> SW:011)
-1. **PREP**: Load A (MxN) then B (NxP).
-   - Tip: Press S1 (Reset) if unsure of slots.
+1. **PREP**: Store A (MxK) and B (KxN).
 2. **CALC MODE**: SW[7:5]=011 -> Press S0.
 3. **OP SELECT**: SW[7:5]=011 (MatMul) -> S0.
-4. **EXECUTE**: Press S0.
+4. **SELECT**: AUTO (S0) or Manual (M N X x2).
 5. **RESULT**: Watch Terminal.`,
 
             'scalar': `MODE: SCALAR (SW:011 -> SW:010)
-1. **PREP**: Load Matrix A (Slot0).
+1. **PREP**: Store Matrix.
 2. **CALC MODE**: SW[7:5]=011 -> Press S0.
 3. **OP SELECT**: SW[7:5]=010 (Scalar) -> S0.
-4. **CONFIRM**: Press S0.
-5. **INPUT**: Type value (e.g. 5) in "Raw CMD" -> Click TX.`,
-
-            'trans': `MODE: TRANSPOSE (SW:011 -> SW:000)
-1. **PREP**: Load Matrix A (Slot0).
-2. **CALC MODE**: SW[7:5]=011 -> Press S0.
-3. **OP SELECT**: SW[7:5]=000 (Trans) -> S0.
-4. **EXECUTE**: Press S0.
+4. **SELECT**:
+   a) **AUTO**: S0 (uses pseudo-random scalar 0-9)
+   b) **MANUAL**:
+      - Send M N X (Select Matrix)
+      - Wait for "A=M#..." display
+      - Set SW[3:0] (Scalar Value), Press S0
 5. **RESULT**: Watch Terminal.`,
 
+            'trans': `MODE: TRANSPOSE (SW:011 -> SW:000)
+1. **PREP**: Store Matrix to transpose.
+2. **CALC MODE**: SW[7:5]=011 -> Press S0.
+3. **OP SELECT**: SW[7:5]=000 (Trans) -> S0.
+4. **SELECT**: AUTO (S0) or Manual (M N X).
+5. **RESULT**: Watch Terminal (NxM output).`,
+
             'conv': `MODE: CONVOLUTION (SW:011 -> SW:100)
-1. **PREP A**: Reset (S1) -> Mode 000 -> S0.
-   - Send Dummy Matrix A (Slot0).
-2. **PREP B**: Mode 000 -> S0.
-   - Send Kernel B (3x3) (Slot1).
-3. **CALC MODE**: SW[7:5]=011 -> Press S0.
-4. **OP SELECT**: SW[7:5]=100 (Conv) -> S0.
-5. **EXECUTE**: Press S0 -> Wait for Output.
-   - Output: 80 values (8x10).`
+1. **PREP**: Store 3x3 Kernel.
+2. **CALC MODE**: SW[7:5]=011 -> Press S0.
+3. **OP SELECT**: SW[7:5]=100 (Conv) -> S0.
+4. **SELECT**:
+   a) **AUTO**: S0 (Auto-picks 2 ops)
+   b) **MANUAL**: Single Selection = KERNEL (B).
+      - Image (A) is fixed to Slot 0.
+      - Select the Kernel via M N X.
+5. **OUTPUT**: 80 values (8x10). (HW Logic Validated).`
         };
 
         let text = hints[op] || 'Select an operation to see instructions.';
@@ -499,14 +589,48 @@ const MatrixMath = {
         }
         return C;
     },
+    // ROM Image Data (10x12) from input_image_rom.v
+    ROM_IMAGE: [
+        3, 7, 2, 9, 0, 5, 1, 8, 4, 6, 3, 2,
+        8, 1, 6, 4, 7, 3, 9, 0, 5, 2, 8, 1,
+        4, 9, 0, 2, 6, 8, 3, 5, 7, 1, 4, 9,
+        7, 3, 8, 5, 1, 4, 9, 2, 0, 6, 7, 3,
+        2, 6, 4, 0, 8, 7, 5, 3, 1, 9, 2, 4,
+        9, 0, 7, 3, 5, 2, 8, 6, 4, 1, 9, 0,
+        5, 8, 1, 6, 4, 9, 2, 7, 3, 0, 5, 8,
+        1, 4, 9, 2, 7, 0, 6, 8, 5, 3, 1, 4,
+        6, 2, 5, 8, 3, 1, 7, 4, 9, 0, 6, 2,
+        0, 7, 3, 9, 5, 6, 4, 1, 8, 2, 0, 7
+    ],
     conv: (Img, Ker) => {
-        // Built-in 10x12 Image logic for simulation
-        // Expected output size 8x10 (80 elements)
-        // If needed for verify we could implement full conv logic or
-        // fallback to just checking lengths.
-        // For now, let's assume if size is 80 it's likely correct format.
-        // But better to return null and rely on hardware check unless we mock image.
-        return null;
+        // Img is ignored (uses internal ROM)
+        // Ker must be 3x3
+        if (!Ker || Ker.m !== 3 || Ker.n !== 3) return null;
+
+        const ROM = MatrixMath.ROM_IMAGE;
+        const imgW = 12;
+        const imgH = 10;
+        const outW = 10; // 12 - 3 + 1
+        const outH = 8;  // 10 - 3 + 1
+
+        let C = new Array(outW * outH).fill(0);
+
+        for (let r = 0; r < outH; r++) {
+            for (let c = 0; c < outW; c++) {
+                let sum = 0;
+                for (let kr = 0; kr < 3; kr++) {
+                    for (let kc = 0; kc < 3; kc++) {
+                        // ROM index: (r+kr)*12 + (c+kc)
+                        // Kernel index: kr*3 + kc
+                        const pixel = ROM[(r + kr) * imgW + (c + kc)];
+                        const weight = Ker.data[kr * 3 + kc];
+                        sum += pixel * weight;
+                    }
+                }
+                C[r * outW + c] = sum;
+            }
+        }
+        return C;
     }
 };
 
@@ -514,6 +638,8 @@ const VerificationManager = {
     inputs: [],
     lastCalc: null,
     resultBuffer: [],
+
+    // ... (rest of object unchanged until checkResult)
 
     reset() {
         this.inputs = [];
@@ -553,15 +679,33 @@ const VerificationManager = {
     checkResult(rowNums) {
         const op = document.getElementById('op-select').value;
 
+        // Skip verification for non-compute operations
+        if (['input', 'gen', 'echo'].includes(op)) {
+            this.updateStatus('N/A (Display Mode)');
+            return;
+        }
+
         if (!this.resultBuffer) this.resultBuffer = [];
         this.resultBuffer.push(...rowNums);
 
-        const inputs = this.inputs;
-        if (inputs.length === 0) return;
+        // Use inputs if available, otherwise fall back to SlotManager slots
+        let inputs = this.inputs;
+        if (inputs.length === 0 && SlotManager.slots[0]) {
+            // Use slot data if no manual inputs
+            inputs = SlotManager.slots.filter(s => s !== null);
+        }
+
+        if (inputs.length === 0) {
+            console.log('Verification: No inputs available');
+            this.updateStatus('AWAITING DATA');
+            return;
+        }
 
         let expected = null;
         let B = inputs[inputs.length - 1];
         let A = inputs.length > 1 ? inputs[inputs.length - 2] : null;
+
+        console.log(`Verification Check: Op=${op} Inputs=`, inputs.length);
 
         try {
             switch (op) {
@@ -569,10 +713,15 @@ const VerificationManager = {
                 case 'mult': if (A && B) expected = MatrixMath.mult(A, B); break;
                 case 'scalar': if (A && B) expected = MatrixMath.scalar(A, B); break;
                 case 'trans': if (B) { expected = MatrixMath.transpose(B); A = B; B = null; } break;
+                case 'conv': if (B) { expected = MatrixMath.conv(null, B); A = null; } break;
             }
-        } catch (e) { console.error(e); }
+        } catch (e) { console.error('Verification Math Error:', e); }
 
-        if (!expected) return;
+        if (!expected) {
+            console.log('Verification: Could not calculate expected result');
+            this.updateStatus('NEED OPERANDS');
+            return;
+        }
 
         if (this.resultBuffer.length < expected.length) {
             this.updateStatus(`RECEIVING... (${this.resultBuffer.length}/${expected.length})`);
@@ -583,6 +732,8 @@ const VerificationManager = {
         const isMatch = JSON.stringify(received) === JSON.stringify(expected);
 
         this.lastCalc = { op, A, B, expected, received, match: isMatch };
+
+        console.log(`Verification Result: Match=${isMatch}`, { expected, received });
 
         if (isMatch) {
             this.updateStatus('MATCH CONFIRMED', true);
@@ -653,6 +804,34 @@ const VerificationManager = {
                 const s = B.data[0];
                 for (let i = 0; i < A.data.length; i++) {
                     steps += `[${Math.floor(i / A.n)},${i % A.n}]: ${A.data[i]} * ${s} = ${expected[i]}\n`;
+                }
+            } else if (op === 'conv' && B) {
+                // Show first few and last few calculations to avoid huge text
+                const ROM = MatrixMath.ROM_IMAGE;
+                const K = B;
+                const rows = 8, cols = 10;
+
+                let count = 0;
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        if (count < 3 || count >= 78) { // Show first 3 and last 2
+                            let formula = '';
+                            let sum = 0;
+                            for (let kr = 0; kr < 3; kr++) {
+                                for (let kc = 0; kc < 3; kc++) {
+                                    const pix = ROM[(r + kr) * 12 + (c + kc)];
+                                    const kVal = K.data[kr * 3 + kc];
+                                    formula += `(${pix}*${kVal}) + `;
+                                    sum += pix * kVal;
+                                }
+                            }
+                            formula = formula.slice(0, -3);
+                            steps += `Out[${r},${c}]: ${formula} = ${sum}\n`;
+                        } else if (count === 3) {
+                            steps += `... (skipping intermediate steps) ...\n`;
+                        }
+                        count++;
+                    }
                 }
             }
 

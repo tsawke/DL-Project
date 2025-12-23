@@ -29,6 +29,10 @@ module uart_display (
     localparam TYPE_SPACE   = 4'd4;
     localparam TYPE_CHAR    = 4'd5;
     localparam TYPE_HEADER  = 4'd6;  // Matrix header "M#X:" where X is print_value[7:0]
+    localparam TYPE_STATS   = 4'd7;  // Stats "TOTAL: X\r\n" where X is print_value[4:0]
+    localparam TYPE_OP_A    = 4'd8;  // "A=M#X\r\n" where X is print_value[7:0]
+    localparam TYPE_OP_B    = 4'd9;  // "B=M#Y\r\n" where Y is print_value[7:0]
+    localparam TYPE_SIZE    = 4'd10; // "MxNxX " where M=val[11:8], N=val[7:4], X=val[3:0]
     
     localparam ALIGN_WIDTH  = 6; // Fixed column width for left alignment
 
@@ -84,7 +88,7 @@ module uart_display (
                             print_idx <= 0;
                         end
                         TYPE_SPACE: begin
-                            buffer[0] <= 8'h20;
+                            buffer[0] <= 8'h09; // Tab for alignment
                             buf_len <= 1;
                             state <= S_PRINT_REQ;
                             print_idx <= 0;
@@ -96,13 +100,101 @@ module uart_display (
                             print_idx <= 0;
                         end
                         TYPE_HEADER: begin
-                            // Print "M#X:\r\n" where X is print_value[7:0] (1-9)
+                            // Print "M#XX:\r\n" where XX is print_value[7:0] (1-99)
                             buffer[0] <= 8'h4D;  // 'M'
                             buffer[1] <= 8'h23;  // '#'
-                            buffer[2] <= print_value[7:0] + 8'h30;  // digit 0-9
-                            buffer[3] <= 8'h3A;  // ':'
-                            buffer[4] <= 8'h0D;  // '\r'
-                            buffer[5] <= 8'h0A;  // '\n'
+                            if (print_value[7:0] >= 8'd10) begin
+                                // 2-digit: use division for tens, modulo for ones
+                                buffer[2] <= (print_value[7:0] / 10) + 8'h30;  // tens digit
+                                buffer[3] <= (print_value[7:0] % 10) + 8'h30;  // ones digit
+                                buffer[4] <= 8'h3A;  // ':'
+                                buffer[5] <= 8'h0D;  // '\r'
+                                buffer[6] <= 8'h0A;  // '\n'
+                                buf_len <= 7;
+                            end else begin
+                                // 1-digit
+                                buffer[2] <= print_value[3:0] + 8'h30;  // digit
+                                buffer[3] <= 8'h3A;  // ':'
+                                buffer[4] <= 8'h0D;  // '\r'
+                                buffer[5] <= 8'h0A;  // '\n'
+                                buf_len <= 6;
+                            end
+                            state <= S_PRINT_REQ;
+                            print_idx <= 0;
+                        end
+                        TYPE_STATS: begin
+                            // Print "TOTAL: XX\r\n" where XX is print_value[4:0] (0-16)
+                            buffer[0] <= 8'h54;  // 'T'
+                            buffer[1] <= 8'h4F;  // 'O'
+                            buffer[2] <= 8'h54;  // 'T'
+                            buffer[3] <= 8'h41;  // 'A'
+                            buffer[4] <= 8'h4C;  // 'L'
+                            buffer[5] <= 8'h3A;  // ':'
+                            buffer[6] <= 8'h20;  // ' '
+                            // Two-digit number (0-16)
+                            if (print_value[4:0] >= 5'd10) begin
+                                buffer[7] <= 8'h31;  // '1'
+                                buffer[8] <= (print_value[4:0] - 5'd10) + 8'h30;
+                            end else begin
+                                buffer[7] <= print_value[4:0] + 8'h30;  // Single digit
+                                buffer[8] <= 8'h0D;  // '\r'
+                            end
+                            buffer[9] <= (print_value[4:0] >= 5'd10) ? 8'h0D : 8'h0A;  // '\r' or '\n'
+                            buffer[10] <= 8'h0A;  // '\n'
+                            buf_len <= (print_value[4:0] >= 5'd10) ? 11 : 10;
+                            state <= S_PRINT_REQ;
+                            print_idx <= 0;
+                        end
+                        TYPE_OP_A: begin
+                            // Print "A=M#XX\r\n" where XX is print_value[7:0]
+                            buffer[0] <= 8'h41;  // 'A'
+                            buffer[1] <= 8'h3D;  // '='
+                            buffer[2] <= 8'h4D;  // 'M'
+                            buffer[3] <= 8'h23;  // '#'
+                            if (print_value[7:0] >= 8'd10) begin
+                                buffer[4] <= (print_value[7:0] / 10) + 8'h30;  // tens
+                                buffer[5] <= (print_value[7:0] % 10) + 8'h30;  // ones
+                                buffer[6] <= 8'h0D;  // '\r'
+                                buffer[7] <= 8'h0A;  // '\n'
+                                buf_len <= 8;
+                            end else begin
+                                buffer[4] <= print_value[3:0] + 8'h30;  // digit
+                                buffer[5] <= 8'h0D;  // '\r'
+                                buffer[6] <= 8'h0A;  // '\n'
+                                buf_len <= 7;
+                            end
+                            state <= S_PRINT_REQ;
+                            print_idx <= 0;
+                        end
+                        TYPE_OP_B: begin
+                            // Print "B=M#XX\r\n" where XX is print_value[7:0]
+                            buffer[0] <= 8'h42;  // 'B'
+                            buffer[1] <= 8'h3D;  // '='
+                            buffer[2] <= 8'h4D;  // 'M'
+                            buffer[3] <= 8'h23;  // '#'
+                            if (print_value[7:0] >= 8'd10) begin
+                                buffer[4] <= (print_value[7:0] / 10) + 8'h30;  // tens
+                                buffer[5] <= (print_value[7:0] % 10) + 8'h30;  // ones
+                                buffer[6] <= 8'h0D;  // '\r'
+                                buffer[7] <= 8'h0A;  // '\n'
+                                buf_len <= 8;
+                            end else begin
+                                buffer[4] <= print_value[3:0] + 8'h30;  // digit
+                                buffer[5] <= 8'h0D;  // '\r'
+                                buffer[6] <= 8'h0A;  // '\n'
+                                buf_len <= 7;
+                            end
+                            state <= S_PRINT_REQ;
+                            print_idx <= 0;
+                        end
+                        TYPE_SIZE: begin
+                            // Print "MxNxX " where M,N are dims, X is count
+                            buffer[0] <= print_value[11:8] + 8'h30;  // M digit
+                            buffer[1] <= 8'h78;  // 'x'
+                            buffer[2] <= print_value[7:4] + 8'h30;   // N digit
+                            buffer[3] <= 8'h78;  // 'x'
+                            buffer[4] <= print_value[3:0] + 8'h30;   // count digit
+                            buffer[5] <= 8'h20;  // ' ' space separator
                             buf_len <= 6;
                             state <= S_PRINT_REQ;
                             print_idx <= 0;
@@ -180,15 +272,13 @@ module uart_display (
                 end
 
                 S_ALIGN: begin
-                    // Add padding spaces if type is DEC/SIGNED (Number)
-                    if ((print_type == TYPE_DEC || print_type == TYPE_SIGNED) && buf_len < ALIGN_WIDTH) begin
-                        buffer[buf_len] <= 8'h20; // Space
-                        buf_len <= buf_len + 1;
-                        // Stay in S_ALIGN until full
-                    end else begin
-                        state <= S_PRINT_REQ;
-                        print_idx <= 0;
-                    end
+                    // Left-align: skip padding, add single tab separator
+                    // Previously: right-aligned with padding spaces
+                    // Now: just add tab and print immediately
+                    buffer[buf_len] <= 8'h09;  // Tab separator
+                    buf_len <= buf_len + 1;
+                    state <= S_PRINT_REQ;
+                    print_idx <= 0;
                 end
 
                 S_PRINT_REQ: begin

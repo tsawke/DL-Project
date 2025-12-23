@@ -1,5 +1,5 @@
 module uart_rx #(
-    parameter CLKS_PER_BIT = 868 // Example: 100MHz clock, 115200 baud -> 100000000/115200 = ~868
+    parameter CLKS_PER_BIT = 868 // 100MHz clock, 115200 baud -> 100000000/115200 = ~868
 )(
     input wire clk,
     input wire rst_n,

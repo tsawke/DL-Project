@@ -1,7 +1,7 @@
 Copyright 1986-2022 Xilinx, Inc. All Rights Reserved. Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
 ---------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2025.1 (win64) Build 6140274 Thu May 22 00:12:29 MDT 2025
-| Date         : Sun Dec 21 23:39:39 2025
+| Date         : Tue Dec 23 10:15:31 2025
 | Host         : Dell-Inspiron-5518 running 64-bit major release  (build 9200)
 | Command      : report_utilization -file synthesis_utilization.rst
 | Design       : matrix_calc_top
@@ -31,14 +31,14 @@ Table of Contents
 +-------------------------+------+-------+------------+-----------+-------+
 |        Site Type        | Used | Fixed | Prohibited | Available | Util% |
 +-------------------------+------+-------+------------+-----------+-------+
-| Slice LUTs*             | 1458 |     0 |          0 |     20800 |  7.01 |
-|   LUT as Logic          | 1458 |     0 |          0 |     20800 |  7.01 |
+| Slice LUTs*             | 2530 |     0 |          0 |     20800 | 12.16 |
+|   LUT as Logic          | 2530 |     0 |          0 |     20800 | 12.16 |
 |   LUT as Memory         |    0 |     0 |          0 |      9600 |  0.00 |
-| Slice Registers         | 1408 |     0 |          0 |     41600 |  3.38 |
-|   Register as Flip Flop | 1408 |     0 |          0 |     41600 |  3.38 |
+| Slice Registers         | 1933 |     0 |          0 |     41600 |  4.65 |
+|   Register as Flip Flop | 1933 |     0 |          0 |     41600 |  4.65 |
 |   Register as Latch     |    0 |     0 |          0 |     41600 |  0.00 |
-| F7 Muxes                |   33 |     0 |          0 |     16300 |  0.20 |
-| F8 Muxes                |   12 |     0 |          0 |      8150 |  0.15 |
+| F7 Muxes                |  184 |     0 |          0 |     16300 |  1.13 |
+| F8 Muxes                |   62 |     0 |          0 |      8150 |  0.76 |
 +-------------------------+------+-------+------------+-----------+-------+
 * Warning! The Final LUT count, after physical optimizations and full implementation, is typically lower. Run opt_design after synthesis, if not already completed, for a more realistic count.
 Warning! LUT value is adjusted to account for LUT combining.
@@ -57,10 +57,10 @@ Warning! For any ECO changes, please run place_design if there are unplaced inst
 | 0     |            _ |         Set |            - |
 | 0     |            _ |       Reset |            - |
 | 0     |          Yes |           - |            - |
-| 13    |          Yes |           - |          Set |
-| 555   |          Yes |           - |        Reset |
+| 27    |          Yes |           - |          Set |
+| 992   |          Yes |           - |        Reset |
 | 0     |          Yes |         Set |            - |
-| 840   |          Yes |       Reset |            - |
+| 914   |          Yes |       Reset |            - |
 +-------+--------------+-------------+--------------+
 
 
@@ -95,9 +95,9 @@ Warning! For any ECO changes, please run place_design if there are unplaced inst
 +-----------------------------+------+-------+------------+-----------+-------+
 |          Site Type          | Used | Fixed | Prohibited | Available | Util% |
 +-----------------------------+------+-------+------------+-----------+-------+
-| Bonded IOB                  |   32 |    32 |          0 |       210 | 15.24 |
-|   IOB Master Pads           |   15 |       |            |           |       |
-|   IOB Slave Pads            |   14 |       |            |           |       |
+| Bonded IOB                  |   36 |    36 |          0 |       210 | 17.14 |
+|   IOB Master Pads           |   17 |       |            |           |       |
+|   IOB Slave Pads            |   16 |       |            |           |       |
 | Bonded IPADs                |    0 |     0 |          0 |         2 |  0.00 |
 | PHY_CONTROL                 |    0 |     0 |          0 |         5 |  0.00 |
 | PHASER_REF                  |    0 |     0 |          0 |         5 |  0.00 |
@@ -153,20 +153,20 @@ Warning! For any ECO changes, please run place_design if there are unplaced inst
 +----------+------+---------------------+
 | Ref Name | Used | Functional Category |
 +----------+------+---------------------+
-| FDRE     |  840 |        Flop & Latch |
-| LUT6     |  626 |                 LUT |
-| FDCE     |  555 |        Flop & Latch |
-| LUT2     |  440 |                 LUT |
-| LUT5     |  261 |                 LUT |
-| LUT4     |  230 |                 LUT |
-| LUT3     |  213 |                 LUT |
-| CARRY4   |  130 |          CarryLogic |
-| LUT1     |   37 |                 LUT |
-| MUXF7    |   33 |               MuxFx |
+| LUT6     | 1258 |                 LUT |
+| FDCE     |  992 |        Flop & Latch |
+| FDRE     |  914 |        Flop & Latch |
+| LUT2     |  621 |                 LUT |
+| LUT5     |  475 |                 LUT |
+| LUT4     |  349 |                 LUT |
+| LUT3     |  269 |                 LUT |
+| CARRY4   |  188 |          CarryLogic |
+| MUXF7    |  184 |               MuxFx |
+| MUXF8    |   62 |               MuxFx |
+| LUT1     |   51 |                 LUT |
+| FDPE     |   27 |        Flop & Latch |
 | OBUF     |   25 |                  IO |
-| FDPE     |   13 |        Flop & Latch |
-| MUXF8    |   12 |               MuxFx |
-| IBUF     |    7 |                  IO |
+| IBUF     |   11 |                  IO |
 | DSP48E1  |    3 |    Block Arithmetic |
 | RAMB18E1 |    1 |        Block Memory |
 | BUFG     |    1 |               Clock |

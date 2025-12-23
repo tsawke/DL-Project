@@ -1,0 +1,3 @@
+open_checkpoint vivado_project/matrix_calc_proj.runs/impl_1/matrix_calc_top_routed.dcp
+write_bitstream -force matrix_calc_top.bit
+exit

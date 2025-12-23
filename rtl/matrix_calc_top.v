@@ -20,20 +20,62 @@ module matrix_calc_top #(
     wire rst_n_internal = rst_n;  // No inversion needed - S6 is already active-low
 
     // =========================================================================
-    // Button Edge Detection (Rising Edge)
-    // Convert level signals to single-cycle pulses
+    // Button Debounce & Edge Detection
     // =========================================================================
+    reg [4:0] btn_sync_0, btn_sync_1;
+    reg [19:0] btn_cnt [4:0]; // 20-bit counter for ~10ms debounce at 100MHz
+    wire [4:0] btn_debounced;
     reg [4:0] btn_prev;
     wire [4:0] btn_rising;
-    
+    integer i;
+
+    // Synchronize to clock domain
+    always @(posedge clk or negedge rst_n_internal) begin
+        if (!rst_n_internal) begin
+            btn_sync_0 <= 5'd0;
+            btn_sync_1 <= 5'd0;
+        end else begin
+            btn_sync_0 <= btn;
+            btn_sync_1 <= btn_sync_0;
+        end
+    end
+
+    // Debounce Logic
+    genvar j;
+    generate
+        for (j = 0; j < 5; j = j + 1) begin : gen_debounce
+            reg [19:0] cnt;
+            reg state;
+            
+            always @(posedge clk or negedge rst_n_internal) begin
+                if (!rst_n_internal) begin
+                    cnt <= 20'd0;
+                    state <= 1'b0;
+                end else begin
+                    if (btn_sync_1[j] != state) begin
+                        cnt <= cnt + 1;
+                        if (cnt == 20'd100000) begin // 1ms at 100MHz
+                            state <= btn_sync_1[j];
+                            cnt <= 20'd0;
+                        end
+                    end else begin
+                        cnt <= 20'd0;
+                    end
+                end
+            end
+            assign btn_debounced[j] = state;
+        end
+    endgenerate
+
+    // Edge Detection
     always @(posedge clk or negedge rst_n_internal) begin
         if (!rst_n_internal)
             btn_prev <= 5'b0;
         else
-            btn_prev <= btn;
+            btn_prev <= btn_debounced;
     end
     
-    assign btn_rising = btn & ~btn_prev;  // Rising edge detection
+    assign btn_rising = btn_debounced & ~btn_prev;
 
     wire [7:0]  rx_data, tx_data;
     wire        rx_valid, tx_valid, tx_busy;
@@ -53,6 +95,7 @@ module matrix_calc_top #(
     wire [7:0]  rng_data;
     wire [2:0]  rng_r, rng_c;
     wire [1:0]  rng_cnt;
+    wire [9:0]  rng_slot_addr_0, rng_slot_addr_1;
 
     wire        op_start, op_done;
     wire [2:0]  op_mode, op_m, op_n, op_p;
@@ -65,7 +108,7 @@ module matrix_calc_top #(
 
     wire        err_flag, op_run;
     wire [3:0]  s_char;
-    wire [2:0]  seg_dim_m, seg_dim_n;  // Matrix dimensions for display
+    wire [3:0]  seg_dim_m, seg_dim_n;  // Matrix dimensions for display
 
     wire        conv_start, conv_done;
     wire        mem_we_conv, mem_re_conv;
@@ -185,6 +228,10 @@ module matrix_calc_top #(
         .rows(rng_r),
         .cols(rng_c),
         .count(rng_cnt),
+        .val_min(cfg_val_min),
+        .val_max(cfg_val_max),
+        .slot_addr_0(rng_slot_addr_0),
+        .slot_addr_1(rng_slot_addr_1),
         .done(rng_done),
         .rng_enable(rng_en),
         .rng_data(rng_data),
@@ -253,7 +300,7 @@ module matrix_calc_top #(
     );
 
     // Debug: FSM state wire
-    wire [4:0] debug_fsm_state;
+    wire [5:0] debug_fsm_state;
 
     led_driver u_led (
         .clk(clk),
@@ -269,6 +316,11 @@ module matrix_calc_top #(
         .sw_debug(sw[7:5]),             // Debug: raw switch values
         .led(led)
     );
+
+    /* 
+    // DEBUG OVERRIDE REMOVED
+    assign led = {btn_debounced[0], btn_rising[0], debug_fsm_state[5:0]};
+    */
 
     seg_driver u_seg (
         .clk(clk),
@@ -312,9 +364,12 @@ module matrix_calc_top #(
         .rng_rows(rng_r),
         .rng_cols(rng_c),
         .rng_cnt(rng_cnt),
+        .rng_slot_addr_0(rng_slot_addr_0),
+        .rng_slot_addr_1(rng_slot_addr_1),
         .rng_done(rng_done),
         .timer_start(tmr_start),
         .timer_timeout(tmr_out),
+        .timer_val(tmr_cnt),
         .error_flag(err_flag),
         .seg_op_char(s_char),
         .seg_dim_m(seg_dim_m),

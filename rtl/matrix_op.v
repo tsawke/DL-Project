@@ -105,8 +105,12 @@ module matrix_op (
                     mem_re <= 1'b1;
                     case (cur_op)
                         OP_TRANSPOSE: begin
-                            // Read A[j][i]
-                            mem_raddr <= addr_a_base + (j * N) + i;
+                            // Read A[j][i] - M holds output rows (= input cols)
+                            // For input MxN transposed to NxM: m_dim=N, n_dim=M
+                            // Original input has n_dim columns, so stride is n_dim
+                            // Wait - m_dim is OUTPUT rows = INPUT cols
+                            // Input address: j * (input_cols) + i = j * M + i
+                            mem_raddr <= addr_a_base + (j * M) + i;
                         end
                         OP_SCALAR: begin
                             // Read A[i][j]
@@ -189,7 +193,8 @@ module matrix_op (
                     case (cur_op)
                         OP_TRANSPOSE: begin
                             // Write C[i][j] = A[j][i]
-                            mem_waddr <= addr_c_base + (i * M) + j;
+                            // Output is M rows × N cols, stride = N
+                            mem_waddr <= addr_c_base + (i * N) + j;
                             mem_wdata <= a_val;
                         end
                         OP_SCALAR: begin
@@ -235,18 +240,14 @@ module matrix_op (
                             state <= S_READ;
                         end
                     end else if (cur_op == OP_TRANSPOSE) begin
-                        // A is MxN. C is NxM.
-                        // Loop i from 0 to N-1 (rows of C)
-                        // Loop j from 0 to M-1 (cols of C)
+                        // Input is N×M (original), Output is M×N (swapped)
+                        // Loop i from 0 to M-1 (output rows)
+                        // Loop j from 0 to N-1 (output cols)  
                         // Read A[j][i], Write C[i][j]
                         
-                        // Wait, my indices were M and N in S_IDLE
-                        // For Transpose, if I loop 'i' from 0..N-1 and 'j' from 0..M-1
-                        // i < N, j < M logic:
-                        
-                        if (j == M - 1) begin
+                        if (j == N - 1) begin
                             j <= 3'd0;
-                            if (i == N - 1) begin
+                            if (i == M - 1) begin
                                 done <= 1'b1;
                                 state <= S_IDLE;
                             end else begin

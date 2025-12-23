@@ -6,8 +6,8 @@ module seg_driver (
     input wire clk,
     input wire rst_n,
     input wire [3:0] op_char_idx, // 0:None, 1:T, 2:A, 3:b, 4:C, 5:J
-    input wire [2:0] dim_m,       // Matrix rows (0-7)
-    input wire [2:0] dim_n,       // Matrix columns (0-7)
+    input wire [3:0] dim_m,       // Matrix rows (0-9, was 0-7)
+    input wire [3:0] dim_n,       // Matrix columns (0-9, was 0-7)
     output reg [7:0] seg_an,      // Digit select (Active High for Ego1)
     output reg [7:0] seg_seg      // Segments (Active High for Ego1)
 );
@@ -69,13 +69,13 @@ module seg_driver (
             // seg_an[0] (leftmost) - dim_m (rows)
             3'd0: begin
                 seg_an = 8'b00000001;  // bit 0 active
-                seg_seg = get_hex_code({1'b0, dim_m});
+                seg_seg = get_hex_code(dim_m);
             end
             
             // seg_an[1] - dim_n (columns)
             3'd1: begin
                 seg_an = 8'b00000010;  // bit 1 active
-                seg_seg = get_hex_code({1'b0, dim_n});
+                seg_seg = get_hex_code(dim_n);
             end
             
             // seg_an[3] (H1) - operation character

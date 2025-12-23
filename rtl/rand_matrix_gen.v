@@ -5,6 +5,10 @@ module rand_matrix_gen (
     input  wire [2:0]        rows,
     input  wire [2:0]        cols,
     input  wire [1:0]        count,
+    input  wire signed [11:0] val_min,
+    input  wire signed [11:0] val_max,
+    input  wire [9:0]        slot_addr_0,  // Base address for first matrix
+    input  wire [9:0]        slot_addr_1,  // Base address for second matrix
     output reg               done,
     output reg               rng_enable,
     input  wire [7:0]        rng_data,
@@ -22,7 +26,19 @@ module rand_matrix_gen (
     reg [2:0] cnt_row;
     reg [2:0] cnt_col;
 
-    wire [7:0] rand_mod10 = rng_data % 8'd10;
+    // Range calculation: range = max - min + 1
+    // val = min + (rng % range)
+    // Warning: Don't divide by zero.
+    wire signed [12:0] range = (val_max - val_min) + 1;
+    wire [7:0] rand_val = rng_data; 
+    // Use simple modulo. Note: variable modulo is slow/large.
+    // Optimization: If range is constant 10, it's fast.
+    // Here range is variable.
+    // For this project, we assume Vivado handles it (Divider IP inference).
+    // Ensure range > 0.
+    wire signed [12:0] safe_range = (range > 0) ? range : 13'd10;
+    wire signed [12:0] mod_res = {5'd0, rand_val} % safe_range;
+    wire signed [11:0] final_val = val_min + mod_res[11:0];
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -52,11 +68,11 @@ module rand_matrix_gen (
 
                 S_GEN: begin
                     mem_we    <= 1'b1;
-                    mem_wdata <= {4'd0, rand_mod10};
+                    mem_wdata <= final_val;
                     if (cnt_matrix == 3'd0)
-                        mem_addr <= (cnt_row * cols) + cnt_col;
+                        mem_addr <= slot_addr_0 + (cnt_row * cols) + cnt_col;
                     else
-                        mem_addr <= 10'd32 + (cnt_row * cols) + cnt_col;
+                        mem_addr <= slot_addr_1 + (cnt_row * cols) + cnt_col;
 
                     if (cnt_col == cols - 1) begin
                         cnt_col <= 3'd0;

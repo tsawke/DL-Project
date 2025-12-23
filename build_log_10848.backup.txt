@@ -1,0 +1,36 @@
+#-----------------------------------------------------------
+# Vivado v2025.1 (64-bit)
+# SW Build 6140274 on Thu May 22 00:12:29 MDT 2025
+# IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+# SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+# Start of session at: Tue Dec 23 04:33:16 2025
+# Process ID         : 10848
+# Current directory  : D:/workspace/DL-Project
+# Command line       : vivado.exe -mode batch -source build.tcl -log build_log.txt -journal build_journal.jou
+# Log file           : D:/workspace/DL-Project/build_log.txt
+# Journal file       : D:/workspace/DL-Project\build_journal.jou
+# Running On         : Dell-Inspiron-5518
+# Platform           : Windows Server 2016 or Windows 10
+# Operating System   : 19045
+# Processor Detail   : 11th Gen Intel(R) Core(TM) i5-11320H @ 3.20GHz
+# CPU Frequency      : 2496 MHz
+# CPU Physical cores : 4
+# CPU Logical cores  : 8
+# Host memory        : 16910 MB
+# Swap memory        : 25769 MB
+# Total Virtual      : 42679 MB
+# Available Virtual  : 14790 MB
+#-----------------------------------------------------------
+source build.tcl
+# set part "xc7a35tcsg324-1" 
+# create_project -force matrix_calc_proj ./vivado_project -part $part
+INFO: [Common 17-41] Interrupt caught. Command should exit soon.
+INFO: [Common 17-41] Interrupt caught. Command should exit soon.
+INFO: [Common 17-41] Interrupt caught. Command should exit soon.
+INFO: [Common 17-41] Interrupt caught. Command should exit soon.
+INFO: [Common 17-41] Interrupt caught. Command should exit soon.
+INFO: [Common 17-41] Interrupt caught. Command should exit soon.
+INFO: [Common 17-41] Interrupt caught. Command should exit soon.
+INFO: [Common 17-41] Interrupt caught. Command should exit soon.
+INFO: [Common 17-344] 'source' was cancelled
+INFO: [Common 17-206] Exiting Vivado at Tue Dec 23 04:33:32 2025...
