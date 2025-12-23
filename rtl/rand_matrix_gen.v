@@ -72,7 +72,6 @@ module rand_matrix_gen (
             cnt_col     <= 3'd0;
         end else begin
             case (state)
-            case (state)
                 S_IDLE: begin
                     done       <= 1'b0;
                     mem_we     <= 1'b0;
