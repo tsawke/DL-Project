@@ -1,5 +1,9 @@
 @echo off
-REM Program LED Test to Ego1 Board
+REM ===========================================================================
+REM LED Test Programming Script
+REM ===========================================================================
+REM Programs the 'led_test.bit' to the FPGA for hardware verification.
+REM ===========================================================================
 echo.
 echo =====================================================
 echo   LED Test - Program Ego1 FPGA

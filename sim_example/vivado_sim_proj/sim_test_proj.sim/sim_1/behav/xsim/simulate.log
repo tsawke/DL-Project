@@ -1,6 +1,0 @@
-Time resolution is 1 ps
-Starting Simulation...
-Pass: 3+4 = 7
-Pass: 15+1 = 16
-Simulation Finished.
-$finish called at time : 50 ns : File "G:/DL-Project/sim_example/tb/tb_simple_adder.v" Line 46

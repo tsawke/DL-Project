@@ -1,12 +1,26 @@
+// ============================================================================
+// UART Transmitter
+// ============================================================================
+// Transmits 8-bit serial data via UART protocol (8N1).
+//
+// Parameters:
+// - CLKS_PER_BIT: Clock cycles per bit period (e.g., 100MHz / 115200 baud = 868).
+//
+// Logic:
+// - Drives Line High (Idle).
+// - Drives Start Bit (Low).
+// - Serializes Data Bits (LSB First).
+// - Drives Stop Bit (High).
+// ============================================================================
 module uart_tx #(
     parameter CLKS_PER_BIT = 868
 )(
-    input wire clk,
-    input wire rst_n,
-    input wire [7:0] tx_data,
-    input wire tx_valid,
-    output reg tx,
-    output reg tx_busy
+    input wire clk,             // System Clock
+    input wire rst_n,           // Active-Low Reset
+    input wire [7:0] tx_data,   // Byte to Transmit
+    input wire tx_valid,        // Transmission Trigger
+    output reg tx,              // Serial Output Line
+    output reg tx_busy          // Busy Flag
 );
 
     localparam S_IDLE       = 3'b000;
@@ -44,7 +58,8 @@ module uart_tx #(
                 end
 
                 S_TX_START: begin
-                    tx <= 1'b0; // Start bit
+                    // Drive Start Bit (Low)
+                    tx <= 1'b0; 
                     if (clk_count < CLKS_PER_BIT - 1) begin
                         clk_count <= clk_count + 1;
                     end else begin
@@ -54,7 +69,9 @@ module uart_tx #(
                 end
 
                 S_TX_DATA: begin
+                    // Serialize Data Bits (LSB First)
                     tx <= tx_data_r[bit_index];
+                    
                     if (clk_count < CLKS_PER_BIT - 1) begin
                         clk_count <= clk_count + 1;
                     end else begin

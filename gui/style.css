@@ -1,4 +1,8 @@
+/* ============================================================================
+   Design Tokens & Themes
+   ============================================================================ */
 :root {
+    /* Base Color Palette (Dark Sci-Fi Theme) */
     --bg-dark: #0a0b10;
     --bg-panel: #111318;
     --primary: #00f3ff;
@@ -7,6 +11,8 @@
     --text-main: #e0e6ed;
     --text-dim: #6c7a89;
     --grid-line: rgba(0, 243, 255, 0.05);
+
+    /* Typography */
     --font-main: 'Orbitron', sans-serif;
     --font-mono: 'Share Tech Mono', monospace;
 }
@@ -50,7 +56,10 @@ body {
     align-items: center;
 }
 
-/* Background Effects */
+/* ============================================================================
+   Background Effects
+   ============================================================================ */
+/* Dynamic Canvas for Particle Animation */
 #bg-canvas {
     position: absolute;
     top: 0;
@@ -60,6 +69,7 @@ body {
     z-index: 0;
 }
 
+/* CRT Scanline Overlay */
 .scanline {
     position: fixed;
     top: 0;
@@ -73,7 +83,10 @@ body {
     opacity: 0.3;
 }
 
-/* Layout */
+/* ============================================================================
+   Main Layout Structure
+   ============================================================================ */
+/* Glassmorphism Container */
 .app-container {
     width: 95%;
     max-width: 1400px;
@@ -213,7 +226,10 @@ h2::before {
     background: var(--primary);
 }
 
-/* Controls */
+/* ============================================================================
+   Input Controls & Forms
+   ============================================================================ */
+/* Standard Inputs */
 .control-group {
     margin-bottom: 20px;
 }
@@ -269,7 +285,10 @@ select:focus {
     color: #000;
 }
 
-/* Matrix Inputs */
+/* ============================================================================
+   Matrix Grid Elements
+   ============================================================================ */
+/* Scrollable Container for Inputs */
 .matrix-grid-container {
     overflow-y: auto;
     margin-bottom: 20px;
@@ -297,7 +316,10 @@ select:focus {
     margin-top: 50px;
 }
 
-/* Buttons */
+/* ============================================================================
+   Interactive Buttons
+   ============================================================================ */
+/* Cyberpunk Styled Button */
 .cyber-btn {
     position: relative;
     padding: 10px 20px;
@@ -341,7 +363,10 @@ select:focus {
     color: #fff;
 }
 
-/* Hints - Redesigned */
+/* ============================================================================
+   Smart Hint System
+   ============================================================================ */
+/* Collapsible Hint Container */
 .hint-container {
     background: rgba(20, 25, 30, 0.9);
     border: 1px solid rgba(255, 204, 0, 0.3);
@@ -453,7 +478,10 @@ select:focus {
     letter-spacing: 1px;
 }
 
-/* Terminal */
+/* ============================================================================
+   Terminal Output
+   ============================================================================ */
+/* Log Window */
 .terminal-window {
     flex: 1;
     background: #000;
@@ -517,7 +545,10 @@ select:focus {
     color: var(--primary);
 }
 
-/* Modal */
+/* ============================================================================
+   Modals & Overlays
+   ============================================================================ */
+/* Fullscreen Overlay */
 .overlay {
     position: fixed;
     top: 0;

@@ -1,9 +1,17 @@
 @echo off
+REM ===========================================================================
+REM Simulation Launcher
+REM ===========================================================================
+REM Launches Vivado GUI for Behavioral Simulation.
+REM Useful for debugging RTL logic before synthesis.
+REM ===========================================================================
+
 echo Starting Matrix Calculator Simulation in GUI...
 
-REM ================================================================
+REM ---------------------------------------------------------------------------
+REM 1. Environment Configuration
+REM ---------------------------------------------------------------------------
 REM Load settings from settings.json
-REM ================================================================
 call "%~dp0load_settings.bat"
 if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] Failed to load settings
@@ -24,6 +32,9 @@ if not exist "%VIVADO_BAT%" (
     exit /b 1
 )
 
+REM ---------------------------------------------------------------------------
+REM 2. Launch Simulation Script
+REM ---------------------------------------------------------------------------
 echo [INFO] Using Vivado: %VIVADO_BAT%
 echo Launching Vivado...
 call "%VIVADO_BAT%" -mode gui -source run_sim_main.tcl

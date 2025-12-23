@@ -1,5 +1,8 @@
-# Open Vivado Hardware Manager in GUI mode
-# For Ego1 Board
+# ============================================================================
+# Vivado Hardware Manager Launcher
+# ============================================================================
+# Opens the Hardware Manager GUI for manual debugging or programming.
+# ============================================================================
 
 # Open Hardware Manager panel
 open_hw_manager

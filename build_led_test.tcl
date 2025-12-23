@@ -1,29 +1,32 @@
+# ============================================================================
 # Vivado Build Script for LED Test
-# For Ego1 Board (XC7A35T-1CSG324C)
+# ============================================================================
+# Minimal build script for the 'led_test.v' health check design.
+# ============================================================================
 
+# 1. Target Definition
 set part "xc7a35tcsg324-1"
 
-# Create Project
+# 2. Project Initialization
 create_project -force led_test_proj ./vivado_led_test -part $part
 
-# Add Test Source
+# 3. Source Management
 add_files ./rtl/led_test.v
-
-# Add Constraints
+# Reuse the main constraints file (pin mappings are shared)
 add_files -fileset constrs_1 ./constraints.xdc
 
-# Set Top
+# Set Top Module
 set_property top led_test [current_fileset]
 
-# Run Synthesis
+# 4. Synthesis
 launch_runs synth_1 -jobs 4
 wait_on_run synth_1
 
-# Run Implementation
+# 5. Implementation
 launch_runs impl_1 -jobs 4
 wait_on_run impl_1
 
-# Generate Bitstream
+# 6. Bitstream Generation
 launch_runs impl_1 -to_step write_bitstream
 wait_on_run impl_1
 

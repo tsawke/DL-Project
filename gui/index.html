@@ -12,10 +12,16 @@
 </head>
 
 <body>
+    <!-- Background Elements (Particles and Scanlines) -->
     <div class="scanline"></div>
     <canvas id="bg-canvas"></canvas>
+
+    <!-- Main Application Container -->
     <div class="app-container">
-        <!-- Header Section -->
+        <!-- ==================================================================
+             Header Component
+             Contains Logo, Theme Switcher, and Connection Status
+             ================================================================== -->
         <header>
             <div class="logo-area">
                 <div class="logo-icon"></div>
@@ -42,9 +48,12 @@
             </div>
         </header>
 
-        <!-- Main Workspace -->
+        <!-- ==================================================================
+             Main Workspace
+             Split into Left Control Panel and Right Display Panel
+             ================================================================== -->
         <main>
-            <!-- Left Panel: Controls & Input -->
+            <!-- Left Panel: Input Controls, Mode Selection, and Verification -->
             <section class="control-panel">
                 <div class="panel-header">
                     <h2>COMMAND INPUT</h2>
@@ -193,7 +202,11 @@
         </footer>
     </div>
 
-    <!-- Help Modal -->
+    <!-- ==================================================================
+         Modals
+         Help Manual and Detailed Verification Analysis
+         ================================================================== -->
+    <!-- Operation Manual Modal -->
     <div id="help-modal" class="overlay hidden">
         <div class="modal-box">
             <div class="modal-header">

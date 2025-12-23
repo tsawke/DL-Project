@@ -3,23 +3,34 @@
  * Handles Serial Communication and UI Logic
  */
 
+/**
+ * SerialManager
+ * Handles the Web Serial API connection to the FPGA.
+ * Manages reading (RX) and writing (TX) streams.
+ */
 class SerialManager {
     constructor() {
-        this.port = null;
-        this.reader = null;
-        this.writer = null;
-        this.isConnected = false;
-        this.decoder = new TextDecoder();
-        this.encoder = new TextEncoder();
-        this.inputBuffer = '';
+        this.port = null;           // The SerialPort object
+        this.reader = null;         // Stream reader
+        this.writer = null;         // Stream writer
+        this.isConnected = false;   // Connection status flag
+        this.decoder = new TextDecoder(); // Byte to String decoder
+        this.encoder = new TextEncoder(); // String to Byte encoder
+        this.inputBuffer = '';      // Buffer for assembling partial lines
     }
 
+    /**
+     * Request port access and open logical connection.
+     * Uses 115200 baud to match FPGA logic.
+     */
     async connect() {
         try {
+            // Prompt user to select a device
             this.port = await navigator.serial.requestPort();
+            // Open port with matching baud rate
             await this.port.open({ baudRate: 115200 });
             this.isConnected = true;
-            this.startReading();
+            this.startReading(); // Start background read loop
             return true;
         } catch (error) {
             console.error('Connection failed:', error);
@@ -41,13 +52,17 @@ class SerialManager {
         this.isConnected = false;
     }
 
+    /**
+     * Main Read Loop
+     * continuously reads bytes from the serial port and decodes them.
+     */
     async startReading() {
         while (this.port.readable && this.isConnected) {
             try {
                 this.reader = this.port.readable.getReader();
                 while (true) {
                     const { value, done } = await this.reader.read();
-                    if (done) break;
+                    if (done) break; // Stream closed
                     this.handleData(this.decoder.decode(value));
                 }
             } catch (error) {
@@ -60,14 +75,21 @@ class SerialManager {
         }
     }
 
+    /**
+     * Process incoming raw data chunks.
+     * Appends to buffer and splits by newlines to ensure full lines are processed.
+     * @param {string} data - Raw chunk from serial stream
+     */
     handleData(data) {
         this.inputBuffer += data;
+        // Split by newline (handle CRLF or LF)
         let lines = this.inputBuffer.split(/\r?\n/);
+        // The last element is potentially partial, so save it back to buffer
         this.inputBuffer = lines.pop();
 
         lines.forEach(line => {
             if (line.trim().length > 0) {
-                UIManager.log(line, 'rx');
+                UIManager.log(line, 'rx'); // Pass full line to UI
             }
         });
     }
@@ -83,16 +105,26 @@ class SerialManager {
     }
 }
 
+/**
+ * SlotManager
+ * Manages the client-side "Shadow State" of matrix slots.
+ * Keeps track of what matrices are (likely) stored in the FPGA memory
+ * based on user inputs and operations.
+ */
 const SlotManager = {
     // Size-based storage: Map of 'MxN' -> [{m, n, id, data}, ...]
-    // Each size can have up to MAX_PER_SIZE matrices
+    // Each size can have up to MAX_PER_SIZE matrices (Slot 0, Slot 1)
     storage: new Map(),
-    MAX_PER_SIZE: 2,
-    nextId: 1,
+    MAX_PER_SIZE: 2,   // Matches FPGA logic (Slot 0 and Slot 1 per size)
+    nextId: 1,         // Simulates FPGA's auto-incrementing ID
 
-    // Legacy slots for backward compatibility with VerificationManager
+    // Legacy slots for simple verification compatibility
     slots: [null, null],
 
+    /**
+     * Updates the UI "System Memory (Shadow)" panel.
+     * Shows which matrices are currently active for the selected dimensions.
+     */
     updateGUI() {
         const el0 = document.getElementById('slot-0');
         const el1 = document.getElementById('slot-1');
@@ -101,9 +133,12 @@ const SlotManager = {
         // Get shadow-specific dimension (separate from input dimensions)
         const shadowM = document.getElementById('shadow-m');
         const shadowN = document.getElementById('shadow-n');
+        // Default to 3x3 if inputs are empty
         const m = shadowM ? (parseInt(shadowM.value) || 3) : 3;
         const n = shadowN ? (parseInt(shadowN.value) || 3) : 3;
         const key = `${m}x${n}`;
+
+        // Retrieve stored matrices for this size
         const sizeData = this.storage.get(key) || [];
 
         // Update count display
@@ -112,55 +147,38 @@ const SlotManager = {
             countEl.textContent = `${sizeData.length}/${this.MAX_PER_SIZE} stored`;
         }
 
-        // Update Slot A (first matrix of this size)
-        const content0 = el0.querySelector('.slot-content');
-        const dim0 = el0.querySelector('.slot-dim');
-        const label0 = el0.querySelector('.slot-label');
-        if (sizeData.length >= 1) {
-            const mat = sizeData[0];
-            let text = '';
-            for (let r = 0; r < Math.min(mat.m, 5); r++) {
-                for (let c = 0; c < Math.min(mat.n, 5); c++) {
-                    text += String(mat.data[r * mat.n + c]).padStart(4, ' ');
-                }
-                text += '\n';
-            }
-            content0.textContent = text;
-            content0.className = 'slot-content';
-            dim0.textContent = `${mat.m}x${mat.n}`;
-            label0.textContent = `M#${mat.id} (${key} #1)`;
-        } else {
-            content0.textContent = 'EMPTY';
-            content0.className = 'slot-content empty';
-            dim0.textContent = '';
-            label0.textContent = `${key} #1`;
-        }
+        // Helper to update a single slot card
+        const updateSlot = (el, mat, index) => {
+            const content = el.querySelector('.slot-content');
+            const dim = el.querySelector('.slot-dim');
+            const label = el.querySelector('.slot-label');
 
-        // Update Slot B (second matrix of this size)
-        const content1 = el1.querySelector('.slot-content');
-        const dim1 = el1.querySelector('.slot-dim');
-        const label1 = el1.querySelector('.slot-label');
-        if (sizeData.length >= 2) {
-            const mat = sizeData[1];
-            let text = '';
-            for (let r = 0; r < Math.min(mat.m, 5); r++) {
-                for (let c = 0; c < Math.min(mat.n, 5); c++) {
-                    text += String(mat.data[r * mat.n + c]).padStart(4, ' ');
+            if (mat) {
+                let text = '';
+                // Preview first 5x5 elements
+                for (let r = 0; r < Math.min(mat.m, 5); r++) {
+                    for (let c = 0; c < Math.min(mat.n, 5); c++) {
+                        text += String(mat.data[r * mat.n + c]).padStart(4, ' ');
+                    }
+                    text += '\n';
                 }
-                text += '\n';
+                content.textContent = text;
+                content.className = 'slot-content';
+                dim.textContent = `${mat.m}x${mat.n}`;
+                label.textContent = `M#${mat.id} (${key} #${index + 1})`;
+            } else {
+                content.textContent = 'EMPTY';
+                content.className = 'slot-content empty';
+                dim.textContent = '';
+                label.textContent = `${key} #${index + 1}`;
             }
-            content1.textContent = text;
-            content1.className = 'slot-content';
-            dim1.textContent = `${mat.m}x${mat.n}`;
-            label1.textContent = `M#${mat.id} (${key} #2)`;
-        } else {
-            content1.textContent = 'EMPTY';
-            content1.className = 'slot-content empty';
-            dim1.textContent = '';
-            label1.textContent = `${key} #2`;
-        }
+        };
 
-        // Update legacy slots for verification
+        // Update both slots
+        updateSlot(el0, sizeData[0], 0);
+        updateSlot(el1, sizeData[1], 1);
+
+        // Update legacy slots for verification logic
         this.slots[0] = sizeData[0] || null;
         this.slots[1] = sizeData[1] || null;
     },
@@ -251,9 +269,17 @@ const SlotManager = {
     }
 };
 
+/**
+ * UIManager
+ * Central controller for DOM interactions, Event Listeners, and Logging.
+ */
 const UIManager = {
     serial: new SerialManager(),
 
+    /**
+     * Initialize the Application.
+     * Sets up event listeners for buttons, inputs, and modals.
+     */
     init() {
         document.getElementById('connect-btn').addEventListener('click', () => this.toggleConnection());
         document.getElementById('gen-grid-btn').addEventListener('click', () => this.generateInputGrid());
@@ -560,8 +586,16 @@ const HelpManager = {
     }
 };
 
+/**
+ * MatrixMath
+ * Javascript implementation of the FPGA's matrix operations.
+ * Used to calculate the "Expected Result" for verification.
+ */
 const MatrixMath = {
+    // Basic element-wise addition
     add: (A, B) => A.data.map((v, i) => v + (B.data[i] || 0)),
+
+    // Matrix Multiplication (O(N^3))
     mult: (A, B) => {
         if (A.n !== B.m) return null;
         let C = new Array(A.m * B.n).fill(0);
@@ -576,10 +610,15 @@ const MatrixMath = {
         }
         return C;
     },
+
+    // Scalar Multiplication
+    // 'B' is treated as a 1x1 matrix containing the scalar value
     scalar: (A, B) => {
         const s = B.data[0];
         return A.data.map(v => v * s);
     },
+
+    // Matrix Transpose
     transpose: (A) => {
         let C = new Array(A.m * A.n).fill(0);
         for (let r = 0; r < A.m; r++) {
@@ -589,7 +628,9 @@ const MatrixMath = {
         }
         return C;
     },
+
     // ROM Image Data (10x12) from input_image_rom.v
+    // Exact copy of the hardware ROM content for prediction
     ROM_IMAGE: [
         3, 7, 2, 9, 0, 5, 1, 8, 4, 6, 3, 2,
         8, 1, 6, 4, 7, 3, 9, 0, 5, 2, 8, 1,
@@ -634,10 +675,17 @@ const MatrixMath = {
     }
 };
 
+/**
+ * VerificationManager
+ * Orchestrates the "Hardware vs Software" verification.
+ * 1. Tracks inputs sent to FPGA.
+ * 2. Predicts result using MatrixMath.
+ * 3. Compares prediction with actual UART return data.
+ */
 const VerificationManager = {
-    inputs: [],
-    lastCalc: null,
-    resultBuffer: [],
+    inputs: [],         // Queue of recent input matrices
+    lastCalc: null,     // Details of the last complete operation
+    resultBuffer: [],   // Accumulates incoming result rows
 
     // ... (rest of object unchanged until checkResult)
 

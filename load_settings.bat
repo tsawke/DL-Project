@@ -1,8 +1,10 @@
 @echo off
-REM =====================================================
-REM   Load Settings from settings.json
-REM   This script reads configuration and sets environment variables
-REM =====================================================
+REM ===========================================================================
+REM Settings Loader
+REM ===========================================================================
+REM Parses 'settings.json' and exports configuration as environment variables.
+REM Used by other scripts to locate Vivado and project paths.
+REM ===========================================================================
 
 REM Get the directory of this script
 set "SCRIPT_DIR=%~dp0"
@@ -15,6 +17,9 @@ if not exist "%SETTINGS_FILE%" (
     exit /b 1
 )
 
+REM ---------------------------------------------------------------------------
+REM JSON Parsing (PowerShell)
+REM ---------------------------------------------------------------------------
 REM Use PowerShell to parse JSON and extract values
 for /f "usebackq tokens=*" %%i in (`powershell -NoProfile -Command "(Get-Content -Raw -Path '%SETTINGS_FILE%' | ConvertFrom-Json).vivado.vivado_bat"`) do set "VIVADO_BAT=%%i"
 for /f "usebackq tokens=*" %%i in (`powershell -NoProfile -Command "(Get-Content -Raw -Path '%SETTINGS_FILE%' | ConvertFrom-Json).vivado.bin_path"`) do set "VIVADO_BIN=%%i"

@@ -1,7 +1,10 @@
 @echo off
-REM =====================================================
-REM   Program FPGA - Ego1 Board
-REM =====================================================
+REM ===========================================================================
+REM FPGA Programming Script
+REM ===========================================================================
+REM Loads the generated bitstream onto the EGO1 (Artix-7) FPGA board.
+REM Requires the BIT_FILE to handle device configuration.
+REM ===========================================================================
 echo.
 echo =====================================================
 echo   Matrix Calculator - Program Ego1 FPGA
@@ -39,7 +42,9 @@ echo [INFO] Found bitstream: %BIT_FILE%
 echo [INFO] Connecting to Ego1 board and programming...
 echo.
 
-REM Run Vivado with programming TCL script
+REM ---------------------------------------------------------------------------
+REM Execute Vivado Hardware Manager
+REM ---------------------------------------------------------------------------
 "%VIVADO_BAT%" -mode batch -source program_fpga.tcl -log program_log.txt
 
 if %ERRORLEVEL% EQU 0 (

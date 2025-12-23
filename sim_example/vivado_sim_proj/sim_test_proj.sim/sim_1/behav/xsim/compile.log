@@ -1,6 +1,0 @@
-INFO: [VRFC 10-2263] Analyzing Verilog file "G:/DL-Project/sim_example/rtl/simple_adder.v" into library xil_defaultlib
-INFO: [VRFC 10-311] analyzing module simple_adder
-INFO: [VRFC 10-2263] Analyzing Verilog file "G:/DL-Project/sim_example/tb/tb_simple_adder.v" into library xil_defaultlib
-INFO: [VRFC 10-311] analyzing module tb_simple_adder
-INFO: [VRFC 10-2263] Analyzing Verilog file "G:/DL-Project/sim_example/vivado_sim_proj/sim_test_proj.sim/sim_1/behav/xsim/glbl.v" into library xil_defaultlib
-INFO: [VRFC 10-311] analyzing module glbl

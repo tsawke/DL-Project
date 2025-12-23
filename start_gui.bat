@@ -1,6 +1,12 @@
 @echo off
+REM ===========================================================================
+REM GUI Launcher
+REM ===========================================================================
+REM Starts a local Python HTTP server to host the Web Serial GUI.
+REM Opens the default browser to localhost:8080.
+REM ===========================================================================
+
 echo Starting Matrix Calculator UI...
-echo Please ensure Python is installed and in your PATH.
 echo.
 echo Starting Local Server on port 8080...
 echo.

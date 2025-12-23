@@ -1,60 +1,64 @@
 module conv2d (
-    input wire clk,
-    input wire rst_n,
-    input wire start,
-    output reg done,
+    input wire clk,                  // System clock
+    input wire rst_n,                // Active-low reset
+    input wire start,                // Start signal for convolution
+    output reg done,                 // Done signal, asserted when convolution is complete
     
     // Kernel Access (RAM)
-    input wire [9:0] kernel_addr_base,
-    output reg mem_re,
-    output reg [9:0] mem_raddr,
-    input wire signed [11:0] mem_rdata, // Kernel Val
+    input wire [9:0] kernel_addr_base, // Base address for reading kernel weights
+    output reg mem_re,               // Memory read enable
+    output reg [9:0] mem_raddr,      // Memory read address
+    input wire signed [11:0] mem_rdata, // Read data (kernel weight), 12-bit signed
     
     // Result Write (RAM)
-    output reg mem_we,
-    output reg [9:0] mem_waddr,
-    output reg signed [11:0] mem_wdata,
-    input wire [9:0] result_addr_base,
+    output reg mem_we,               // Memory write enable
+    output reg [9:0] mem_waddr,      // Memory write address
+    output reg signed [11:0] mem_wdata, // Write data (convolution result), 12-bit signed
+    input wire [9:0] result_addr_base, // Base address for writing results
     
     // ROM Access (Image)
-    output reg [3:0] rom_row,
-    output reg [3:0] rom_col,
-    input wire [3:0] rom_data,
+    output reg [3:0] rom_row,        // Row address for image ROM
+    output reg [3:0] rom_col,        // Column address for image ROM
+    input wire [3:0] rom_data,       // Image pixel data from ROM, 4-bit unsigned
     
-    output reg [31:0] cycle_count
+    output reg [31:0] cycle_count    // Cycle counter for performance measurement
 );
 
-    parameter IMG_H = 10;
-    parameter IMG_W = 12;
-    parameter K_SZ  = 3;
+    // Image and Kernel Dimensions
+    parameter IMG_H = 10;            // Image height
+    parameter IMG_W = 12;            // Image width
+    parameter K_SZ  = 3;             // Kernel size (3x3)
     
-    localparam OUT_H = IMG_H - K_SZ + 1; // 8
-    localparam OUT_W = IMG_W - K_SZ + 1; // 10
+    // Output Dimensions
+    localparam OUT_H = IMG_H - K_SZ + 1; // Output height (8)
+    localparam OUT_W = IMG_W - K_SZ + 1; // Output width (10)
     
-    localparam S_IDLE       = 4'd0;
-    localparam S_LOAD_K_REQ = 4'd1;
-    localparam S_LOAD_K_WAIT= 4'd2;
-    localparam S_LOAD_K_ACK = 4'd3;
-    localparam S_CALC_REQ   = 4'd4;
-    localparam S_CALC_WAIT  = 4'd5;
-    localparam S_CALC_ACC   = 4'd6;
-    localparam S_WRITE      = 4'd7;
-    localparam S_DONE       = 4'd8;
+    // FSM States
+    localparam S_IDLE       = 4'd0;  // Idle state, waiting for start signal
+    localparam S_LOAD_K_REQ = 4'd1;  // Request to load kernel weight
+    localparam S_LOAD_K_WAIT= 4'd2;  // Wait for RAM read latency
+    localparam S_LOAD_K_ACK = 4'd3;  // Acknowledge and store kernel weight
+    localparam S_CALC_REQ   = 4'd4;  // Request image pixel from ROM
+    localparam S_CALC_WAIT  = 4'd5;  // Wait for ROM read latency
+    localparam S_CALC_ACC   = 4'd6;  // Accumulate multiplication result
+    localparam S_WRITE      = 4'd7;  // Write result to RAM
+    localparam S_DONE       = 4'd8;  // Operation complete
     
-    reg [3:0] state;
+    reg [3:0] state;                 // Current FSM state
     
     // Kernel Cache
-    reg signed [11:0] kernel [0:8];
-    reg [3:0] k_cnt; 
+    reg signed [11:0] kernel [0:8];  // 3x3 kernel weights storage
+    reg [3:0] k_cnt;                 // Kernel weight load counter
     
     // Iterators
-    reg [3:0] out_r; 
-    reg [3:0] out_c; 
-    reg [1:0] kr;    
-    reg [1:0] kc;    
+    reg [3:0] out_r;                 // Output matrix row iterator
+    reg [3:0] out_c;                 // Output matrix column iterator
+    reg [1:0] kr;                    // Kernel row iterator (0-2)
+    reg [1:0] kc;                    // Kernel column iterator (0-2)
     
-    reg signed [31:0] acc; 
+    reg signed [31:0] acc;           // Accumulator for convolution sum
     
+    // Main FSM Process
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             state <= S_IDLE;
@@ -74,6 +78,7 @@ module conv2d (
             kc <= 0;
             acc <= 0;
         end else begin
+            // Increment cycle counter if active
             if (state != S_IDLE && state != S_DONE) begin
                 cycle_count <= cycle_count + 1;
             end
@@ -89,8 +94,10 @@ module conv2d (
                 end
                 
                 // Load Kernel Loop
+                // Loads 9 kernel weights from RAM into local registers
                 S_LOAD_K_REQ: begin
                     if (k_cnt == 9) begin
+                        // All weights loaded, proceed to calculation
                         state <= S_CALC_REQ;
                         out_r <= 0;
                         out_c <= 0;
@@ -105,19 +112,20 @@ module conv2d (
                 end
                 
                 S_LOAD_K_WAIT: begin
-                    mem_re <= 0;
+                    mem_re <= 0; // Deassert read enable
                     state <= S_LOAD_K_ACK;
                 end
                 
                 S_LOAD_K_ACK: begin
-                    kernel[k_cnt] <= mem_rdata;
+                    kernel[k_cnt] <= mem_rdata; // Store loaded weight
                     k_cnt <= k_cnt + 1;
                     state <= S_LOAD_K_REQ;
                 end
                 
                 // Calculation Loop
+                // Performs convolution: Sliding window over image
                 S_CALC_REQ: begin
-                    // Request ROM data at out_r+kr, out_c+kc
+                    // Request ROM data at current kernel window position (out_r+kr, out_c+kc)
                     rom_row <= out_r + kr;
                     rom_col <= out_c + kc;
                     state <= S_CALC_WAIT;
@@ -129,14 +137,17 @@ module conv2d (
                 end
                 
                 S_CALC_ACC: begin
-                    // Accumulate
+                    // MAC Operation: Accumulate (Image Pixel * Kernel Weight)
+                    // Image pixel is zero-extended to 32 wires
+                    // Kernel weight is sign-extended to 32 wires
                     acc <= acc + ({{28{1'b0}}, rom_data} * {{20{kernel[kr*3+kc][11]}}, kernel[kr*3+kc]});
                     
+                    // Iterate through 3x3 kernel
                     if (kc == 2) begin
                         kc <= 0;
                         if (kr == 2) begin
                             kr <= 0;
-                            state <= S_WRITE;
+                            state <= S_WRITE; // Window done, write result
                         end else begin
                             kr <= kr + 1;
                             state <= S_CALC_REQ;
@@ -149,48 +160,36 @@ module conv2d (
                 
                 S_WRITE: begin
                     mem_we <= 1;
-                    mem_waddr <= result_addr_base + (out_r * OUT_W) + out_c;
-                    mem_wdata <= acc[11:0]; // Truncate to 12-bit
+                    mem_waddr <= result_addr_base + (out_r * OUT_W) + out_c; // Calculate linear address
+                    mem_wdata <= acc[11:0]; // Truncate accumulator to 12-bit result
                     
+                    // Check if entire output image is computed
                     if (out_c == OUT_W - 1) begin
                         out_c <= 0;
                         if (out_r == OUT_H - 1) begin
-                            state <= S_DONE;
-                            out_r <= 0; // Reset for cleanliness
+                            state <= S_DONE; // All pixels calculated
+                            out_r <= 0; 
                         end else begin
                             out_r <= out_r + 1;
                             state <= S_CALC_REQ; 
-                            acc <= 0; // Reset Acc for next pixel
-                             mem_we <= 1; // Keep high for this cycle? No. state transition
+                            acc <= 0; // Reset Accumulator for next pixel
                         end
                     end else begin
                         out_c <= out_c + 1;
-                        state <= S_CALC_REQ; // Go back to calc next pixel
+                        state <= S_CALC_REQ; // Go to next column
                         acc <= 0;
                     end
                 end 
-                // Wait, logic flaw in S_WRITE:
-                // I set mem_we=1. FSM moves to S_CALC_REQ (or DONE) next cycle.
-                // In next cycle, I must deassert mem_we.
-                // But my default else clause doesn't clear mem_we.
-                // I should clear signal flags in every state or default block?
-                // I'll add "mem_we <= 0" in default or specific next states.
                 
                 S_DONE: begin
                     mem_we <= 0;
                     done <= 1;
-                    if (!start) state <= S_IDLE;
+                    if (!start) state <= S_IDLE; // Wait for start to deassert
                 end
             endcase
             
-            // Cleanup WE logic
-            if (state == S_WRITE) begin
-                // We set mem_we <= 1.
-                // Next state must clear it?
-                // Actually easier to set pulse.
-                // Let's add a state S_WRITE_WAIT to clear it? 
-                // Or just clear it in S_CALC_REQ/S_DONE.
-            end
+            // Cleanup Write Enable logic
+            // Ensure mem_we is only high during S_WRITE
             if (state != S_WRITE) mem_we <= 0;
         end
     end

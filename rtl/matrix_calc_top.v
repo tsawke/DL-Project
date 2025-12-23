@@ -1,15 +1,28 @@
+// ============================================================================
+// Matrix Calculator Top-Level Module
+// ============================================================================
+// This is the main entry point for the FPGA implementation. It connects:
+// 1. Physical I/O (Buttons, Switches, LEDs, UART)
+// 2. Central Control FSM (ctrl_fsm)
+// 3. Matrix Memory (matrix_mem)
+// 4. Processing Units (matrix_op for ALU, conv2d for Convolution, RNG)
+// 5. Display Drivers (7-Segment, UART Display)
+//
+// It handles clock domain crossing (simple sync), debouncing, and memory
+// arbitration between multiple masters (FSM, RNG, ALU, Conv).
+// ============================================================================
 module matrix_calc_top #(
-    parameter CLK_FREQ = 100000000
+    parameter CLK_FREQ = 100000000 // System Clock Frequency (100MHz default)
 ) (
-    input  wire       clk,
-    input  wire       rst_n,        // Ego1: P15, HIGH when pressed
-    input  wire       uart_rx_in,
-    output wire       uart_tx_out,
-    input  wire [7:0] sw,
-    input  wire [4:0] btn,          // Ego1: Active HIGH when pressed
-    output wire [7:0] led,
-    output wire [7:0] seg_an,
-    output wire [7:0] seg_seg
+    input  wire       clk,          // System 100MHz Clock
+    input  wire       rst_n,        // Active-Low Reset (EGO1 P15, active low functionality)
+    input  wire       uart_rx_in,   // UART Receive Line
+    output wire       uart_tx_out,  // UART Transmit Line
+    input  wire [7:0] sw,           // 8 Slide Switches
+    input  wire [4:0] btn,          // 5 Push Buttons (Active HIGH)
+    output wire [7:0] led,          // 8 LEDs for status/debug
+    output wire [7:0] seg_an,       // 7-Segment Anodes
+    output wire [7:0] seg_seg       // 7-Segment Cathodes
 );
 
     // =========================================================================
@@ -20,8 +33,12 @@ module matrix_calc_top #(
     wire rst_n_internal = rst_n;  // No inversion needed - S6 is already active-low
 
     // =========================================================================
-    // Button Debounce & Edge Detection
+    // Button Logic: Synchronization, Debounce, and Edge Detection
     // =========================================================================
+    // 1. Synchronization: Double-flop to prevent metastability.
+    // 2. Debounce: 1ms filter to ignore mechanical chatter.
+    // 3. Edge Detection: Generate single-cycle pulse on rising edge (Press).
+    
     reg [4:0] btn_sync_0, btn_sync_1;
     reg [19:0] btn_cnt [4:0]; // 20-bit counter for ~10ms debounce at 100MHz
     wire [4:0] btn_debounced;
@@ -29,7 +46,7 @@ module matrix_calc_top #(
     wire [4:0] btn_rising;
     integer i;
 
-    // Synchronize to clock domain
+    // 1. Synchronize Asynchronous Button Inputs
     always @(posedge clk or negedge rst_n_internal) begin
         if (!rst_n_internal) begin
             btn_sync_0 <= 5'd0;
@@ -40,7 +57,7 @@ module matrix_calc_top #(
         end
     end
 
-    // Debounce Logic
+    // 2. Debounce Logic (Approx 1ms stable time required)
     genvar j;
     generate
         for (j = 0; j < 5; j = j + 1) begin : gen_debounce
@@ -54,7 +71,7 @@ module matrix_calc_top #(
                 end else begin
                     if (btn_sync_1[j] != state) begin
                         cnt <= cnt + 1;
-                        if (cnt == 20'd100000) begin // 1ms at 100MHz
+                        if (cnt == 20'd100000) begin // 1ms thresh (100MHz * 1ms)
                             state <= btn_sync_1[j];
                             cnt <= 20'd0;
                         end
@@ -67,7 +84,7 @@ module matrix_calc_top #(
         end
     endgenerate
 
-    // Edge Detection
+    // 3. Rising Edge Detection
     always @(posedge clk or negedge rst_n_internal) begin
         if (!rst_n_internal)
             btn_prev <= 5'b0;
@@ -77,54 +94,69 @@ module matrix_calc_top #(
     
     assign btn_rising = btn_debounced & ~btn_prev;
 
+    // =========================================================================
+    // Internal Signals
+    // =========================================================================
+    // UART & Command Parsing
     wire [7:0]  rx_data, tx_data;
     wire        rx_valid, tx_valid, tx_busy;
-
     wire [31:0] parsed_val;
     wire        val_valid, is_neg, cmd_nl;
-
     wire        start_print, print_done;
     wire [3:0]  print_type;
     wire [31:0] print_val;
 
+    // Memory Access Buses
     wire        mem_we_fsm, mem_we_rng, mem_we_op, mem_re_op;
     wire [9:0]  mem_addr_fsm, mem_addr_rng, mem_raddr_op, mem_waddr_op;
     wire signed [11:0] mem_wdata_fsm, mem_wdata_rng, mem_wdata_op, mem_rdata;
 
+    // RNG Signals
     wire        rng_start, rng_done, rng_en;
     wire [7:0]  rng_data;
     wire [2:0]  rng_r, rng_c;
     wire [1:0]  rng_cnt;
     wire [9:0]  rng_slot_addr_0, rng_slot_addr_1;
 
+    // Operation Control Signals
     wire        op_start, op_done;
     wire [2:0]  op_mode, op_m, op_n, op_p;
     wire signed [11:0] op_scalar;
     wire [9:0]  addr_a, addr_b, addr_c;
 
+    // Peripherals (Timer, LED, Seg)
     wire        tmr_start, tmr_out;
     wire [7:0]  tmr_val = 8'd10;
     wire [7:0]  tmr_cnt;
-
     wire        err_flag, op_run;
     wire [3:0]  s_char;
-    wire [3:0]  seg_dim_m, seg_dim_n;  // Matrix dimensions for display
+    wire [3:0]  seg_dim_m, seg_dim_n;
 
+    // Convolution Accelerator Signals
     wire        conv_start, conv_done;
     wire        mem_we_conv, mem_re_conv;
     wire [9:0]  mem_raddr_conv, mem_waddr_conv;
     wire signed [11:0] mem_wdata_conv;
     wire [31:0] conv_cycles;
 
+    // Operation Type Decoding
     assign conv_start   = op_start && (op_mode == 3'd4);
     wire  std_op_start  = op_start && (op_mode != 3'd4);
 
+    // =========================================================================
+    // Memory Master Arbitration
+    // =========================================================================
+    // Priority Mux to control Write Access to shared Matrix Memory.
+    // Order: FSM (Highest) > RNG > Matrix Op > Convolution (Lowest)
+    // Note: FSM writes during Input/Config. RNG writes during Gen. Ops/Conv write results.
+    // These phases are mutually exclusive by FSM design, so priority is technically safe.
+    
     reg        final_we;
     reg [9:0]  final_waddr;
     reg signed [11:0] final_wdata;
     wire [9:0] final_raddr;
     
-    // Config Wires
+    // Config Signals
     wire [3:0]  cfg_max_mat;
     wire signed [11:0] cfg_val_min;
     wire signed [11:0] cfg_val_max;
@@ -154,17 +186,21 @@ module matrix_calc_top #(
         end
     end
 
-    // Read address selection: FSM reads (display), op reads, conv reads
-    // Note: FSM uses mem_addr_fsm for both read and write
-    // When FSM is not writing (mem_we_fsm=0), it might be reading
-    // FIX: Use mem_re_op to select op read address during matrix operations
+    // Read Address Arbitration
+    // Priority: Convolution Read > Operation Read > FSM Read
+    // FSM Read is default for display and idle states.
     assign final_raddr = mem_re_conv ? mem_raddr_conv : 
                          (mem_we_op || mem_re_op) ? mem_raddr_op : 
-                         mem_addr_fsm;  // Default to FSM address for display reads
+                         mem_addr_fsm;
 
     wire u_op_done;
     wire combined_op_done = (op_mode == 3'd4) ? conv_done : u_op_done;
 
+    // =========================================================================
+    // UART Subsystem
+    // =========================================================================
+    
+    // UART Receiver (Physical Layer)
     uart_rx u_rx (
         .clk(clk),
         .rst_n(rst_n_internal),
@@ -173,6 +209,7 @@ module matrix_calc_top #(
         .rx_valid(rx_valid)
     );
 
+    // UART Transmitter (Physical Layer)
     uart_tx u_tx (
         .clk(clk),
         .rst_n(rst_n_internal),
@@ -182,6 +219,8 @@ module matrix_calc_top #(
         .tx_busy(tx_busy)
     );
 
+    // Command Parser (ASCII -> Integer)
+    // Converts incoming decimal strings to signed 32-bit integers
     uart_cmd_parser u_par (
         .clk(clk),
         .rst_n(rst_n_internal),
@@ -193,6 +232,8 @@ module matrix_calc_top #(
         .cmd_newline(cmd_nl)
     );
 
+    // UART Display Driver (Integer -> ASCII)
+    // Formats and prints numbers, strings, and matrices to serial output
     uart_display u_disp (
         .clk(clk),
         .rst_n(rst_n_internal),
@@ -205,6 +246,12 @@ module matrix_calc_top #(
         .print_done(print_done)
     );
 
+    // =========================================================================
+    // Memory & Random Number Generation
+    // =========================================================================
+
+    // Shared Matrix Memory (Dual Port RAM)
+    // Stores all 16 slot matrices
     matrix_mem u_mem (
         .clk(clk),
         .we(final_we),
@@ -214,6 +261,7 @@ module matrix_calc_top #(
         .r_data(mem_rdata)
     );
 
+    // Pseudo-Random Number Generator Source (LFSR)
     rng u_rng_src (
         .clk(clk),
         .rst_n(rst_n_internal),
@@ -221,6 +269,8 @@ module matrix_calc_top #(
         .random_out(rng_data)
     );
 
+    // Matrix Generation Controller
+    // Fills allocated slots with random values
     rand_matrix_gen u_rgen (
         .clk(clk),
         .rst_n(rst_n_internal),
@@ -240,6 +290,11 @@ module matrix_calc_top #(
         .mem_wdata(mem_wdata_rng)
     );
 
+    // =========================================================================
+    // Core Operations (ALU & Accelerator)
+    // =========================================================================
+
+    // Matrix Arithmetic Logic Unit (Add, Mult, Scalar, Transpose)
     matrix_op u_op (
         .clk(clk),
         .rst_n(rst_n_internal),
@@ -261,6 +316,7 @@ module matrix_calc_top #(
         .addr_c_base(addr_c)
     );
 
+    // Data Source for Convolution (Fixed Image)
     // ROM Signals
     wire [3:0] rom_row, rom_col, rom_data;
 
@@ -271,6 +327,8 @@ module matrix_calc_top #(
         .data_out(rom_data)
     );
 
+    // Convolution Accelerator
+    // Performs 2D convolution on image from ROM with kernel from Matrix Memory
     conv2d u_conv (
         .clk(clk),
         .rst_n(rst_n_internal),
@@ -279,17 +337,22 @@ module matrix_calc_top #(
         .kernel_addr_base(addr_b),
         .mem_re(mem_re_conv),
         .mem_raddr(mem_raddr_conv),
-        .mem_rdata(mem_rdata), // Read Kernel from RAM
+        .mem_rdata(mem_rdata), // Read Kernel from RAM Base Address
         .mem_we(mem_we_conv),
         .mem_waddr(mem_waddr_conv),
         .mem_wdata(mem_wdata_conv),
         .result_addr_base(addr_c),
-        .rom_row(rom_row),     // Output to ROM
-        .rom_col(rom_col),
-        .rom_data(rom_data),   // Input from ROM
+        .rom_row(rom_row),     // Request Row from ROM
+        .rom_col(rom_col),     // Request Col from ROM
+        .rom_data(rom_data),   // Receive Data from ROM
         .cycle_count(conv_cycles)
     );
 
+    // =========================================================================
+    // Peripheral Controllers
+    // =========================================================================
+    
+    // User Inactivity Timer
     countdown_timer #(.CLK_FREQ(CLK_FREQ)) u_tmr (
         .clk(clk),
         .rst_n(rst_n_internal),
@@ -302,6 +365,7 @@ module matrix_calc_top #(
     // Debug: FSM state wire
     wire [5:0] debug_fsm_state;
 
+    // LED Status Driver
     led_driver u_led (
         .clk(clk),
         .rst_n(rst_n_internal),
@@ -310,10 +374,10 @@ module matrix_calc_top #(
         .config_mode(sw[7]),
         .uart_rx_active(val_valid),
         .uart_tx_active(tx_valid),
-        .btn_confirm_debug(btn[0]),     // Debug: raw button
-        .btn_reset_debug(btn[1]),       // Debug: raw button
-        .fsm_state_debug(debug_fsm_state), // Debug: FSM state
-        .sw_debug(sw[7:5]),             // Debug: raw switch values
+        .btn_confirm_debug(btn[0]),     // Debug signal
+        .btn_reset_debug(btn[1]),       // Debug signal
+        .fsm_state_debug(debug_fsm_state),
+        .sw_debug(sw[7:5]),             // Debug signal
         .led(led)
     );
 
@@ -322,6 +386,8 @@ module matrix_calc_top #(
     assign led = {btn_debounced[0], btn_rising[0], debug_fsm_state[5:0]};
     */
 
+    // 7-Segment Display Driver (Multiplexed)
+    // Shows current operation character and matrix dimensions
     seg_driver u_seg (
         .clk(clk),
         .rst_n(rst_n_internal),
@@ -332,6 +398,10 @@ module matrix_calc_top #(
         .seg_seg(seg_seg)
     );
 
+    // =========================================================================
+    // Central Control
+    // =========================================================================
+    // Finite State Machine orchestrating the entire system
     ctrl_fsm u_ctrl (
         .clk(clk),
         .rst_n(rst_n_internal),

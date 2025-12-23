@@ -1,6 +1,11 @@
 @echo off
-REM Build LED Test for Ego1 Board
-echo.
+REM ===========================================================================
+REM LED Test Hardware Build Script
+REM ===========================================================================
+REM Builds the standalone 'led_test' design to verify EGO1 board health.
+REM Checks Clock, Buttons, Switches, Seven-Segment, and UART loopback.
+REM ===========================================================================
+
 echo =====================================================
 echo   LED Test - Build for Ego1 Board
 echo =====================================================

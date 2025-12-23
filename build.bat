@@ -1,13 +1,22 @@
 @echo off
+REM ===========================================================================
 REM Build and Program Script for Ego1 Board
-REM This script runs synthesis, implementation, and generates bitstream
+REM ===========================================================================
+REM This script automates the Vivado build process:
+REM 1. Synthesis (RTL -> Gate Level)
+REM 2. Implementation (Place & Route)
+REM 3. Bitstream Generation (.bit file)
+REM ===========================================================================
 
 echo =====================================================
 echo   Matrix Calculator - Build for Ego1 Board
 echo =====================================================
 echo.
 
-REM Load settings from settings.json
+REM ---------------------------------------------------------------------------
+REM 1. Environment Setup
+REM ---------------------------------------------------------------------------
+REM Load configuration from 'settings.json' via helper script.
 call "%~dp0load_settings.bat"
 if %ERRORLEVEL% NEQ 0 (
     echo [ERROR] Failed to load settings
@@ -15,7 +24,7 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b 1
 )
 
-REM Check if Vivado exists
+REM Verify Vivado installation path
 if not exist "%VIVADO_BAT%" (
     echo [ERROR] Vivado not found at %VIVADO_BAT%
     echo Please modify vivado.vivado_bat in settings.json to point to your Vivado installation.
@@ -28,7 +37,9 @@ echo [INFO] Starting Vivado build process...
 echo [INFO] This may take 5-15 minutes depending on your system.
 echo.
 
-REM Run build in batch mode
+REM ---------------------------------------------------------------------------
+REM 2. Execute Vivado Tcl Script
+REM ---------------------------------------------------------------------------
 "%VIVADO_BAT%" -mode batch -source build.tcl -log build_log.txt -journal build_journal.jou
 
 echo.

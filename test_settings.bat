@@ -1,4 +1,11 @@
 @echo off
+REM ===========================================================================
+REM Configuration Tester
+REM ===========================================================================
+REM Validates 'settings.json' parsing and environment variable loading.
+REM Run this if build scripts fail to find Vivado.
+REM ===========================================================================
+
 echo Testing load_settings.bat...
 echo.
 

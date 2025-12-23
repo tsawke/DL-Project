@@ -1,50 +1,51 @@
+# ============================================================================
 # Vivado Build Script for DL-Project
+# ============================================================================
+# Automates project creation, synthesis, and implementation.
+# Target Board: EGO1 (Artix-7 XC7A35T-1CSG324C)
+# ============================================================================
 
-# Set Part for Ego1 Board (XC7A35T-1CSG324C)
+# 1. Target Definition
 set part "xc7a35tcsg324-1" 
 
-# Create Project
+# 2. Project Initialization
+# Create a new project in ./vivado_project, overwriting if exists
 create_project -force matrix_calc_proj ./vivado_project -part $part
 
-# Add Sources
+# 3. Source Management
+# Add all RTL files
 add_files [glob ./rtl/*.v]
+# Add Simulation files (for project completeness, though not used in bitstream)
 add_files -fileset sim_1 [glob ./tb/*.v]
-# Add Constraints (if exists)
+# Add Constraints
 if {[file exists ./constraints.xdc]} {
     add_files -fileset constrs_1 ./constraints.xdc
 }
 
-
-# Set Top
+# Set Top-Level Modules
 set_property top matrix_calc_top [current_fileset]
 set_property top tb_matrix_calc_top [get_filesets sim_1]
 
-# Run Synthesis
+# 4. Synthesis
+# Run synthesis (multithreaded)
 launch_runs synth_1 -jobs 16
 wait_on_run synth_1
 open_run synth_1
 
-# Report Utilization (Post-Synthesis)
+# Generate Post-Synthesis Reports
 report_utilization -file synthesis_utilization.rst
 
-# Logic to check if we proceed to Implementation (needs constraints usually)
-# If no XDC file, implementation might fail or produce random pin mappings which is bad.
-# Since we don't have XDC, we can only do Synthesis safely. 
-# BUT user asked for bitstream. Bitstream needs pin constraints.
-# I will create a placeholder constraint file or ask user.
-
-# For now, I will try to run implementation to see logic utilization.
-# Without XDC, "Place Design" works but "Bitstream" generation will error on unconstrained IOs usually 
-# unless set strictly to "pullup/down" or similar defaults, but for Board it won't work.
-
+# 5. Implementation
+# Place and Route the design
 launch_runs impl_1 -jobs 16
 wait_on_run impl_1
 open_run impl_1
 
-# Report Utilization (Post-Implementation)
+# Generate Post-Implementation Reports
 report_utilization -file implementation_utilization.rst
 report_timing_summary -file timing_summary.rst
 
-# Generate Bitstream
+# 6. Bitstream Generation
+# Create the .bit file for programming
 launch_runs impl_1 -to_step write_bitstream
 wait_on_run impl_1
