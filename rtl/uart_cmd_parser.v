@@ -53,7 +53,6 @@ module uart_cmd_parser (
             cmd_newline <= 0; // Pulse outputs
 
             case (state)
-            case (state)
                 S_IDLE: begin
                     // Wait for first digit or sign
                     if (rx_valid) begin
