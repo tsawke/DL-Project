@@ -1076,6 +1076,12 @@ module ctrl_fsm (
                         error_flag <= 1'b0;
                         state      <= S_MAIN_MENU;
                     end
+
+                    // Allow updating timer dynamically
+                    if (val_valid) begin
+                        cfg_tmr_val <= parsed_val[7:0];
+                        timer_start <= 1'b1;
+                    end
                 end
 
                 S_TIMEOUT: begin

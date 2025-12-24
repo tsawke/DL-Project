@@ -36,6 +36,12 @@ del /f /q *.pb 2>NUL
 del /f /q *.wdb 2>NUL
 del /f /q *.backup.log 2>NUL
 del /f /q *.backup.jou 2>NUL
+del /f /q program_log*.txt 2>NUL
+del /f /q build_log*.txt 2>NUL
+del /f /q synthesis_utilization.rst 2>NUL
+del /f /q implementation_utilization.rst 2>NUL
+del /f /q timing_summary.rst 2>NUL
+del /f /q dfx_runtime.txt 2>NUL
 
 echo Cleanup complete. Now you can run run_simulation.bat.
 pause

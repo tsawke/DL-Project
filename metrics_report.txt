@@ -1,0 +1,5 @@
+FPGA Project Metrics Report
+Test Clock Frequency: 100.0 MHz
+Project Usage -> LUT: 2487, Register: 1933
+Conv2d Usage  -> LUT: 115, Register: 179
+Convolution Cycles: 2268

@@ -37,7 +37,7 @@ REM 2. Launch Simulation Script
 REM ---------------------------------------------------------------------------
 echo [INFO] Using Vivado: %VIVADO_BAT%
 echo Launching Vivado...
-call "%VIVADO_BAT%" -mode gui -source run_sim_main.tcl
+call vivado -mode batch -source tcl\run_sim_main.tcl -notrace
 
 if %ERRORLEVEL% NEQ 0 (
     echo.

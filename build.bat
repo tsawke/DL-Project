@@ -40,7 +40,7 @@ echo.
 REM ---------------------------------------------------------------------------
 REM 2. Execute Vivado Tcl Script
 REM ---------------------------------------------------------------------------
-"%VIVADO_BAT%" -mode batch -source build.tcl -log build_log.txt -journal build_journal.jou
+"%VIVADO_BAT%" -mode batch -source tcl\build.tcl -notrace -log build_log.txt -journal build_journal.jou
 
 echo.
 echo =====================================================
