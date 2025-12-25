@@ -55,6 +55,7 @@ REM ---------------------------------------------------------------------------
 REM 3. Check for Timing Violations and Critical Errors
 REM ---------------------------------------------------------------------------
 set HAS_ERRORS=0
+set ERROR_MSG=
 
 REM Check if timing_summary.rst exists
 if exist timing_summary.rst (
@@ -62,14 +63,14 @@ if exist timing_summary.rst (
     findstr /C:"TNS Failing Endpoints" timing_summary.rst | findstr /V /C:" 0 " > nul 2>&1
     if not errorlevel 1 (
         set HAS_ERRORS=1
-        echo [91m[CRITICAL ERROR] Timing violations detected! Check timing_summary.rst[0m
+        set "ERROR_MSG=%ERROR_MSG%[TIMING] Failing endpoints detected! "
     )
     
     REM Check for negative WNS (Worst Negative Slack)
     findstr /R /C:"WNS.*-[0-9]" timing_summary.rst > nul 2>&1
     if not errorlevel 1 (
         set HAS_ERRORS=1
-        echo [91m[CRITICAL ERROR] Negative WNS detected - Timing constraints not met![0m
+        set "ERROR_MSG=%ERROR_MSG%[TIMING] Negative WNS! "
     )
 )
 
@@ -79,32 +80,35 @@ if exist build_log.txt (
     findstr /I /C:"ERROR:" build_log.txt > nul 2>&1
     if not errorlevel 1 (
         set HAS_ERRORS=1
-        echo [91m[CRITICAL ERROR] Build errors detected! Check build_log.txt[0m
+        set "ERROR_MSG=%ERROR_MSG%[BUILD] Errors in log! "
     )
     
     REM Check for DRC errors
     findstr /C:"DRC finished with" build_log.txt | findstr /V /C:"0 Errors" > nul 2>&1
     if not errorlevel 1 (
         set HAS_ERRORS=1
-        echo [91m[CRITICAL ERROR] DRC errors detected! Check build_log.txt[0m
+        set "ERROR_MSG=%ERROR_MSG%[DRC] DRC errors! "
     )
     
     REM Check if bitstream was generated successfully
     findstr /C:"write_bitstream completed successfully" build_log.txt > nul 2>&1
     if errorlevel 1 (
         set HAS_ERRORS=1
-        echo [91m[CRITICAL ERROR] Bitstream generation failed![0m
+        set "ERROR_MSG=%ERROR_MSG%[BITSTREAM] Generation failed! "
     )
 )
 
 echo.
 echo =====================================================
 if %HAS_ERRORS%==1 (
-    echo [91m   BUILD COMPLETED WITH ERRORS![0m
+    powershell -Command "Write-Host '   BUILD COMPLETED WITH ERRORS!' -ForegroundColor Red"
+    echo =====================================================
+    echo.
+    powershell -Command "Write-Host 'ERRORS: %ERROR_MSG%' -ForegroundColor Red"
 ) else (
-    echo [92m   Build Complete - No Critical Errors![0m
+    powershell -Command "Write-Host '   Build Complete - No Critical Errors!' -ForegroundColor Green"
+    echo =====================================================
 )
-echo =====================================================
 echo.
 echo Output files:
 echo   - Bitstream: %BIT_FILE%
@@ -113,14 +117,13 @@ echo   - Implementation Report: implementation_utilization.rst
 echo   - Timing Report: timing_summary.rst
 echo.
 if %HAS_ERRORS%==1 (
-    echo [91m*** PLEASE REVIEW THE ERRORS ABOVE BEFORE PROGRAMMING! ***[0m
+    powershell -Command "Write-Host '*** PLEASE REVIEW THE ERRORS ABOVE BEFORE PROGRAMMING! ***' -ForegroundColor Yellow -BackgroundColor DarkRed"
     echo.
 )
 echo To program the FPGA:
 echo   1. Connect Ego1 board via USB
-echo   2. Open Vivado Hardware Manager
-echo   3. Open target -^> Auto Connect
-echo   4. Program device with the .bit file
+echo   2. Run program_fpga.bat
 echo.
 pause
+
 

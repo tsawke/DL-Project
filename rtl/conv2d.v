@@ -122,22 +122,27 @@ module conv2d (
                     state <= S_LOAD_K_REQ;
                 end
                 
-                // Calculation Loop (Optimized: 2 cycles per MAC)
-                // S_CALC_REQ: Issue ROM request for current position
-                // S_CALC_MAC: Wait for ROM data, perform MAC, issue next request
+                // Calculation Loop (Original 3-cycle: REQ→WAIT→ACC)
+                // Performs convolution: Sliding window over image
                 S_CALC_REQ: begin
                     // Request ROM data at current kernel window position (out_r+kr, out_c+kc)
                     rom_row <= out_r + kr;
                     rom_col <= out_c + kc;
-                    state <= S_CALC_WAIT; // Wait 1 cycle for ROM latency
+                    state <= S_CALC_WAIT;
                 end
                 
                 S_CALC_WAIT: begin
-                    // ROM data now valid - perform MAC and advance iterator
+                    // Wait for ROM access (1 cycle latency)
+                    state <= S_CALC_ACC;
+                end
+                
+                S_CALC_ACC: begin
                     // MAC Operation: Accumulate (Image Pixel * Kernel Weight)
+                    // Image pixel is zero-extended to 32 bits
+                    // Kernel weight is sign-extended to 32 bits
                     acc <= acc + ({{28{1'b0}}, rom_data} * {{20{kernel[kr*3+kc][11]}}, kernel[kr*3+kc]});
                     
-                    // Advance kernel iterator
+                    // Iterate through 3x3 kernel
                     if (kc == 2) begin
                         kc <= 0;
                         if (kr == 2) begin
@@ -145,17 +150,11 @@ module conv2d (
                             state <= S_WRITE; // Window done, write result
                         end else begin
                             kr <= kr + 1;
-                            // Issue next ROM request (pipelining)
-                            rom_row <= out_r + kr + 1;
-                            rom_col <= out_c;
-                            // Stay in S_CALC_WAIT for next MAC (skip S_CALC_REQ)
+                            state <= S_CALC_REQ;
                         end
                     end else begin
                         kc <= kc + 1;
-                        // Issue next ROM request (pipelining)
-                        rom_row <= out_r + kr;
-                        rom_col <= out_c + kc + 1;
-                        // Stay in S_CALC_WAIT for next MAC (skip S_CALC_REQ)
+                        state <= S_CALC_REQ;
                     end
                 end
                 

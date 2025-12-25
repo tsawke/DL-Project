@@ -1566,7 +1566,10 @@ module ctrl_fsm (
                 // Feedback Printing for Auto-Select
                 // ============================================================
                 S_PRINT_OP_A: begin
-                    if (!print_busy) begin
+                    // Convolution: skip A echo (image is fixed in ROM), go directly to print B (kernel)
+                    if (is_conv) begin
+                        state <= S_PRINT_OP_B;
+                    end else if (!print_busy) begin
                         start_print <= 1'b1;
                         print_type <= 4'd8;  // TYPE_OP_A ("A=")
                         print_val <= {24'd0, slot_id[auto_slot_a]};
@@ -1590,6 +1593,10 @@ module ctrl_fsm (
                             // Print scalar value for scalar multiplication
                             print_type <= 4'd11;  // TYPE_SCALAR ("S=")
                             print_val <= {{20{op_scalar[11]}}, op_scalar}; // Sign extend scalar
+                        end else if (is_conv) begin
+                            // Convolution: Print kernel ID (kernel is in auto_slot_a for conv)
+                            print_type <= 4'd9;  // TYPE_OP_B ("B=") - using B for kernel
+                            print_val <= {24'd0, slot_id[auto_slot_a]};
                         end else begin
                             // Print operand B for other operations
                             print_type <= 4'd9;  // TYPE_OP_B ("B=")
@@ -1602,6 +1609,13 @@ module ctrl_fsm (
                         if (op_mode == OP_SCALAR) begin
                             // Scalar mode: no B matrix to echo, go directly to validation
                             state <= S_VALIDATE_OP;
+                        end else if (is_conv) begin
+                            // Convolution: echo the kernel (auto_slot_a)
+                            echo_slot <= auto_slot_a;
+                            echo_dim_m <= slot_m[auto_slot_a];
+                            echo_dim_n <= slot_n[auto_slot_a];
+                            echo_next_state <= S_VALIDATE_OP;
+                            state <= S_ECHO_INIT;
                         end else begin
                             // Setup echo for matrix B
                             echo_slot <= auto_slot_b;

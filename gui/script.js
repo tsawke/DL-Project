@@ -457,12 +457,30 @@ const UIManager = {
         const div = document.createElement('div');
         div.className = `log-line ${type}`;
 
-        // Detect echo headers (e.g., "A:#1", "B:#2", "S=3", "S=-5", "CYCLES:123") and skip verification for them
-        if (/^[AB]:#\d+|^S=\-?\d+|^CYCLES:\d+/.test(msg.trim())) {
+        // Detect echo headers (e.g., "A:#1", "B:#2", "B=M#1", "S=3", "S=-5", "CYCLES:123")
+        // For conv kernel echo, expect 3 rows after B=M#X
+        if (/^[AB][=:]#?\d+|^B=M#\d+|^S=\-?\d+|^CYCLES:\d+/.test(msg.trim())) {
             this.isEchoMode = true;
+            this.echoRowsExpected = 3; // 3x3 kernel = 3 rows
+            this.echoRowsCounted = 0;
         }
-        // Detect result output headers or operation completion (reset echo mode)
-        if (/^RESULT:|^C:|^\[OK\]|^---/.test(msg.trim())) {
+
+        // Count echo matrix rows and auto-exit after expected count
+        if (this.isEchoMode && isMatrixRow) {
+            this.echoRowsCounted = (this.echoRowsCounted || 0) + 1;
+            // Check column count - conv result has 10 cols, kernel has 3
+            const colCount = msg.trim().split(/\s+/).length;
+            if (colCount > 5) {
+                // This is result matrix (10 cols), not echo (3 cols)
+                this.isEchoMode = false;
+            } else if (this.echoRowsCounted >= this.echoRowsExpected) {
+                // Finished counting echo rows, next matrix row is result
+                this.isEchoMode = false;
+            }
+        }
+
+        // Also detect explicit result headers
+        if (/^M#\d+:|^RESULT:|^C:|^\[OK\]|^---/.test(msg.trim())) {
             this.isEchoMode = false;
         }
 

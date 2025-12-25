@@ -118,8 +118,11 @@ module matrix_calc_top #(
     wire [1:0]  rng_cnt;
     wire [11:0] rng_slot_addr_0, rng_slot_addr_1;
 
+
     // Operation Control Signals
     wire        op_start, op_done;
+    wire        u_op_done;           // Done signal from matrix_op module
+    wire        combined_op_done;    // Combined done signal (matrix_op OR conv2d)
     wire [2:0]  op_mode, op_m, op_n, op_p;
     wire signed [11:0] op_scalar;
     wire [11:0] addr_a, addr_b, addr_c;
@@ -146,6 +149,9 @@ module matrix_calc_top #(
     // Operation Type Decoding
     assign conv_start   = op_start && (op_mode == 3'd4);
     wire  std_op_start  = op_start && (op_mode != 3'd4);
+    
+    // Combined Operation Done Signal (from matrix_op OR conv2d)
+    assign combined_op_done = u_op_done || conv_done;
 
     // =========================================================================
     // Memory Master Arbitration
