@@ -30,16 +30,16 @@ module matrix_op (
 
     // Memory Interface (To Matrix Mem via Top-Level Arbiter)
     output reg                mem_re,       // Read Enable
-    output reg [9:0]          mem_raddr,    // Read Address
+    output reg [11:0]         mem_raddr,    // Read Address (12-bit)
     input  wire signed [11:0] mem_rdata,    // Read Data
     output reg                mem_we,       // Write Enable
-    output reg [9:0]          mem_waddr,    // Write Address
+    output reg [11:0]         mem_waddr,    // Write Address (12-bit)
     output reg signed [11:0]  mem_wdata,    // Write Data
 
-    // Base Addresses (Slot Offsets)
-    input  wire [9:0]         addr_a_base,  // Operand A Base Address
-    input  wire [9:0]         addr_b_base,  // Operand B Base Address
-    input  wire [9:0]         addr_c_base,  // Result C Base Address
+    // Base Addresses (Slot Offsets, 12-bit)
+    input  wire [11:0]        addr_a_base,  // Operand A Base Address
+    input  wire [11:0]        addr_b_base,  // Operand B Base Address
+    input  wire [11:0]        addr_c_base,  // Result C Base Address
     
     // Debug Signals
     output wire [2:0]         dbg_state,    // FSM State

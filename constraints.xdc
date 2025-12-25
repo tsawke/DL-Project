@@ -2,11 +2,11 @@
 ## Based on Ego1 User Manual v2.2
 
 ## =============================================================================
-## Clock Signal (40MHz - reduced from 90MHz to fix RNG modulo timing path)
+## Clock Signal (100MHz - EGO1 Board Standard)
 ## =============================================================================
 set_property PACKAGE_PIN P17 [get_ports clk]
 set_property IOSTANDARD LVCMOS33 [get_ports clk]
-create_clock -add -name sys_clk_pin -period 25.00 -waveform {0 12.5} [get_ports clk]
+create_clock -add -name sys_clk_pin -period 10.00 -waveform {0 5} [get_ports clk]
 
 ## =============================================================================
 ## Reset Button (Active High when pressed - directly use as rst_n inverted)

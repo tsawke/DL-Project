@@ -1,0 +1,54 @@
+#-----------------------------------------------------------
+# Vivado v2025.1 (64-bit)
+# SW Build 6140274 on Thu May 22 00:12:29 MDT 2025
+# IP Build 6138677 on Thu May 22 03:10:11 MDT 2025
+# SharedData Build 6139179 on Tue May 20 17:58:58 MDT 2025
+# Start of session at: Thu Dec 25 10:32:48 2025
+# Process ID         : 10044
+# Current directory  : D:/workspace/DL-Project
+# Command line       : vivado.exe -mode batch -source tcl\program_fpga.tcl -notrace -log program_log.txt
+# Log file           : D:/workspace/DL-Project/program_log.txt
+# Journal file       : D:/workspace/DL-Project\vivado.jou
+# Running On         : Dell-Inspiron-5518
+# Platform           : Windows Server 2016 or Windows 10
+# Operating System   : 19045
+# Processor Detail   : 11th Gen Intel(R) Core(TM) i5-11320H @ 3.20GHz
+# CPU Frequency      : 2496 MHz
+# CPU Physical cores : 4
+# CPU Logical cores  : 8
+# Host memory        : 16910 MB
+# Swap memory        : 25769 MB
+# Total Virtual      : 42679 MB
+# Available Virtual  : 14885 MB
+#-----------------------------------------------------------
+source {tcl\program_fpga.tcl} -notrace
+open_hw_manager: Time (s): cpu = 00:00:14 ; elapsed = 00:00:10 . Memory (MB): peak = 496.738 ; gain = 216.453
+INFO: [Labtools 27-2285] Connecting to hw_server url TCP:localhost:3121
+INFO: [Labtools 27-2222] Launching hw_server...
+INFO: [Labtools 27-2221] Launch Output:
+
+****** Xilinx hw_server v2025.1
+  **** Build date : May  6 2025 at 09:15:36
+    ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+
+
+INFO: [Labtools 27-3415] Connecting to cs_server url TCP:localhost:0
+INFO: [Labtools 27-3417] Launching cs_server...
+INFO: [Labtools 27-2221] Launch Output:
+
+
+******** Xilinx cs_server v2025.1.0
+  ****** Build date   : May 14 2025-03:15:27
+    **** Build number : 2025.1.1747163727
+      ** Copyright 2017-2022 Xilinx, Inc. All Rights Reserved.
+      ** Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+
+
+
+connect_hw_server: Time (s): cpu = 00:00:00 ; elapsed = 00:00:11 . Memory (MB): peak = 496.738 ; gain = 0.000
+INFO: [Labtoolstcl 44-466] Opening hw_target localhost:3121/xilinx_tcf/Xilinx/1234-tulA
+Programming device...
+INFO: [Labtools 27-3164] End of startup status: HIGH
+Programming complete!
+INFO: [Labtoolstcl 44-464] Closing hw_target localhost:3121/xilinx_tcf/Xilinx/1234-tulA
+INFO: [Common 17-206] Exiting Vivado at Thu Dec 25 10:33:15 2025...

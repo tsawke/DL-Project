@@ -17,7 +17,7 @@ module ctrl_fsm (
     input  wire              print_done,     // Handshake signal from UART display
 
     output reg               mem_global_we,  // Global memory write enable
-    output reg  [9:0]        mem_addr,       // Memory address
+    output reg  [11:0]       mem_addr,       // Memory address (12-bit for 4096 words)
     output reg  signed [11:0] mem_wdata,     // Memory write data
     input  wire signed [11:0] mem_rdata,     // Memory read data
 
@@ -30,16 +30,16 @@ module ctrl_fsm (
     output reg  [2:0]        op_p,           // Operand B cols
     output reg  signed [11:0] op_scalar,     // Scalar value for scalar multiplication
 
-    output reg  [9:0]        addr_a,         // Base address for Operand A
-    output reg  [9:0]        addr_b,         // Base address for Operand B
-    output reg  [9:0]        addr_c,         // Base address for Result
+    output reg  [11:0]       addr_a,         // Base address for Operand A
+    output reg  [11:0]       addr_b,         // Base address for Operand B
+    output reg  [11:0]       addr_c,         // Base address for Result
 
     output reg               rng_start,      // Start signal for Random Number Generator
     output reg  [2:0]        rng_rows,       // RNG matrix rows
     output reg  [2:0]        rng_cols,       // RNG matrix columns
     output reg  [1:0]        rng_cnt,        // Number of matrices to generate
-    output reg  [9:0]        rng_slot_addr_0,// Address for first generated matrix
-    output reg  [9:0]        rng_slot_addr_1,// Address for second generated matrix
+    output reg  [11:0]       rng_slot_addr_0,// Address for first generated matrix
+    output reg  [11:0]       rng_slot_addr_1,// Address for second generated matrix
     input  wire              rng_done,       // RNG complete signal
 
     output reg               timer_start,    // Start countdown timer
@@ -51,6 +51,9 @@ module ctrl_fsm (
     output wire [3:0]        seg_dim_m,      // Matrix rows for 7-seg display
     output wire [3:0]        seg_dim_n,      // Matrix cols for 7-seg display
     output reg               op_running,     // Operation running flag
+    output reg               conv_mode,      // Convolution mode active (for 7-seg cycles display)
+    output reg  [15:0]       conv_cycles_display, // Captured conv cycles for display
+    input  wire [31:0]       conv_cycles_in, // Conv cycles from conv2d module
     output reg  [3:0]        cfg_max_mat,    // Config: Max matrices per size
     output reg  signed [11:0] cfg_val_min,   // Config: Min element value
     output reg  signed [11:0] cfg_val_max,   // Config: Max element value
@@ -115,10 +118,10 @@ module ctrl_fsm (
     localparam OP_MATMULT         = 3'd3;
 
     // Memory Layout Constants
-    // Dynamic Slot Management: 16 slots (0-15), each 32 words
-    // Result buffer at address 512 to avoid collision with input slots
-    localparam [9:0] RESULT_BASE  = 10'd512;
-    localparam MAX_SLOTS = 16;
+    // Dynamic Slot Management: 128 slots (0-127), each 32 words = 4096 total
+    // Result buffer at address 3072 (slot 96+) to avoid collision with input slots
+    localparam [11:0] RESULT_BASE = 12'd3072;
+    localparam MAX_SLOTS = 128;
     
     // Allocation States
     localparam S_ALLOC_SLOT       = 6'd32; // Find target slot before save
@@ -154,6 +157,14 @@ module ctrl_fsm (
     localparam S_DISP_WAIT_FILTER_N = 6'd52; // Wait for filter N input
     localparam S_GEN_ALLOC        = 6'd53; // Allocate slots for RNG (size-matched)
     localparam S_IN_CHECK_VALS    = 6'd54; // Check validation result for manual input
+    localparam S_OP_COMPLETE      = 6'd55; // Post-operation: Continue/Switch/Exit
+    
+    // Matrix Echo States (Display operand contents after selection)
+    localparam S_ECHO_INIT        = 6'd56; // Initialize echo parameters
+    localparam S_ECHO_READ        = 6'd57; // Read memory for echo
+    localparam S_ECHO_LATCH       = 6'd58; // Latch and start print
+    localparam S_ECHO_PRINT       = 6'd59; // Wait for print done
+    localparam S_ECHO_DELIM       = 6'd60; // Print delimiter, check if done
 
     // =========================================================================
     // Internal Signals & Registers
@@ -173,23 +184,23 @@ module ctrl_fsm (
     reg signed [11:0] elements [0:24]; // Temporary buffer for matrix elements (5x5 max)
     reg [4:0] elem_count;        // Count of elements received
 
-    // Dynamic Slot Metadata Arrays (16 slots)
-    reg [15:0] slot_valid;           // Bitmask: 1 = slot in use
-    reg [2:0]  slot_m [0:15];        // Rows per slot
-    reg [2:0]  slot_n [0:15];        // Cols per slot
-    reg [7:0]  slot_id [0:15];       // Unique Matrix ID per slot
+    // Dynamic Slot Metadata Arrays (128 slots)
+    reg [127:0] slot_valid;          // Bitmask: 1 = slot in use
+    reg [2:0]  slot_m [0:127];       // Rows per slot
+    reg [2:0]  slot_n [0:127];       // Cols per slot
+    reg [7:0]  slot_id [0:127];      // Unique Matrix ID per slot
     reg [7:0]  next_matrix_id;       // Global sequential ID counter
     
-    // Slot Allocation Registers
-    reg [3:0]  target_slot;          // Result of allocation (0-15)
-    reg [4:0]  alloc_scan_idx;       // Scan index (5 bits for loop termination)
-    reg [3:0]  alloc_size_count;     // Count of same-size matrices found
-    reg [3:0]  alloc_empty_slot;     // Access to first empty slot found
-    reg [3:0]  alloc_oldest_slot;    // Access to oldest same-size slot (for FIFO replacement)
+    // Slot Allocation Registers (7-bit for 128 slots)
+    reg [6:0]  target_slot;          // Result of allocation (0-127)
+    reg [7:0]  alloc_scan_idx;       // Scan index (8 bits for loop termination)
+    reg [6:0]  alloc_size_count;     // Count of same-size matrices found
+    reg [6:0]  alloc_empty_slot;     // Access to first empty slot found
+    reg [6:0]  alloc_oldest_slot;    // Access to oldest same-size slot (for FIFO replacement)
     reg [7:0]  alloc_oldest_id;      // Smallest ID found (tracking oldest)
     reg        alloc_found_empty;    // Flag: found an empty slot
     
-    reg [4:0] current_slot;          // Current slot being processed (generic)
+    reg [6:0] current_slot;          // Current slot being processed (0-127)
     reg [1:0] gen_param_idx;         // Parameter index for RNG setup
     reg [1:0] gen_matrices_left;     // Counter for multi-matrix generation
     
@@ -203,24 +214,24 @@ module ctrl_fsm (
     reg       stats_printed;   // Flag: stats header has been output
     
     // Stats Counting Registers
-    reg [4:0] stats_total;     // Total count of valid matrices
-    reg [4:0] stats_scan_idx;  // Iterator for stats scanning
+    reg [7:0] stats_total;     // Total count of valid matrices
+    reg [7:0] stats_scan_idx;  // Iterator for stats scanning
     reg [3:0] stats_size_m;    // Current M size being counted
     reg [3:0] stats_size_n;    // Current N size being counted
-    reg [4:0] stats_size_count;// Count of matrices with current dimensions
+    reg [7:0] stats_size_count;// Count of matrices with current dimensions
     
-    // Auto-Select Registers
-    reg [3:0] auto_slot_a;     // Selected slot index for Operand A
-    reg [3:0] auto_slot_b;     // Selected slot index for Operand B
-    reg [3:0] auto_cand_count; // Number of valid candidates found
-    reg [4:0] auto_scan_idx;   // Iterator for auto-select scanning
+    // Auto-Select Registers (7-bit for 128 slots)
+    reg [6:0] auto_slot_a;     // Selected slot index for Operand A
+    reg [6:0] auto_slot_b;     // Selected slot index for Operand B
+    reg [6:0] auto_cand_count; // Number of valid candidates found
+    reg [7:0] auto_scan_idx;   // Iterator for auto-select scanning
     reg       auto_mode;       // Flag: auto-select mode active
     
-    // Manual ID Lookup Registers
+    // Manual ID Lookup Registers (7-bit for 128 slots)
     reg [7:0] find_target_id;   // Matrix ID to search for
-    reg [3:0] find_slot_result; // Found slot index
+    reg [6:0] find_slot_result; // Found slot index
     reg       find_slot_found;  // Flag: ID match found
-    reg [4:0] find_scan_idx;    // Iterator for lookup
+    reg [7:0] find_scan_idx;    // Iterator for lookup
     reg [1:0] operand_count;    // Operand state: 0=Waiting A, 1=Waiting B
     
     // Display Filter Registers
@@ -228,19 +239,28 @@ module ctrl_fsm (
     reg [2:0] filter_n;        // Filter: Target Cols
     reg       filter_active;   // Flag: filtering is active
     
-    // RNG Allocator Registers
-    reg [4:0] gen_scan_idx;    // Iterator for RNG allocation
-    reg [3:0] gen_slot_0;      // Allocated Slot 0
-    reg [3:0] gen_slot_1;      // Allocated Slot 1
-    reg [1:0] gen_found_count; // Count of usable slots found during scan
+    // RNG Allocator Registers (7-bit for 128 slots)
+    reg [7:0] gen_scan_idx;    // Iterator for RNG allocation
+    reg [6:0] gen_slot_0;      // Allocated Slot 0
+    reg [6:0] gen_slot_1;      // Allocated Slot 1
+    reg [2:0] gen_found_count; // Count of usable slots found during scan
     
-    // Manual Selection by Dimension Registers
+    // Manual Selection by Dimension Registers (7-bit for 128 slots)
     reg [2:0] sel_m, sel_n;       // Desired dimensions
-    reg [3:0] sel_x;              // Desired index (e.g., 2nd matrix of size 3x3)
-    reg [3:0] sel_match_count;    // Logic: Count of matches found so far
-    reg [3:0] sel_match_slot_0, sel_match_slot_1;  // Storage for matched slot indices
-    reg [4:0] sel_scan_idx;       // Iterator for selection
+    reg [6:0] sel_x;              // Desired index (e.g., 5th matrix of size 3x3)
+    reg [6:0] sel_match_count;    // Logic: Count of matches found so far
+    reg [6:0] sel_match_slot_0, sel_match_slot_1;  // Storage for matched slot indices
+    reg [7:0] sel_scan_idx;       // Iterator for selection
     reg [1:0] sel_input_phase;    // Input State: 0=Wait M, 1=Wait N, 2=Wait X
+    
+    // Echo State Registers (for displaying matrix contents after selection)
+    reg [6:0] echo_slot;          // Slot to echo
+    reg [2:0] echo_dim_m;         // Rows of matrix to echo
+    reg [2:0] echo_dim_n;         // Cols of matrix to echo
+    reg [5:0] echo_next_state;    // State to return to after echo complete
+    reg [6:0] echo_idx;           // Current element index in echo
+    reg [3:0] echo_row;           // Current row in echo print
+    reg [3:0] echo_col;           // Current col in echo print
     
     // Configuration Buffers
     reg [1:0] cfg_idx;            // Config input index
@@ -253,6 +273,12 @@ module ctrl_fsm (
     reg signed [11:0] input_buffer [0:26];  // Buffer for one full command line
     reg [4:0] input_idx;                    // Current buffer write index
     reg       line_started;                 // Flag: input line has begun
+    
+    // Matrix Echo Registers (7-bit for 128 slots)
+    reg [6:0] echo_slot;                    // Slot to echo (0-127)
+    reg [5:0] echo_next_state;              // State to return after echo complete
+    reg [2:0] echo_dim_m;                   // Echo matrix rows
+    reg [2:0] echo_dim_n;                   // Echo matrix cols
     
     integer i; // Loop iterator
 
@@ -301,31 +327,42 @@ module ctrl_fsm (
             print_col    <= 4'd0;
             print_busy   <= 1'b0;
             is_conv      <= 1'b0;
+            conv_mode    <= 1'b0;  // Conv mode off at reset
+            conv_cycles_display <= 16'd0;
             header_printed <= 1'b0;
             stats_printed  <= 1'b0;
             
-            // Stats registers
-            stats_total    <= 5'd0;
-            stats_scan_idx <= 4'd0;
+            // Stats registers (8-bit for 128 slots)
+            stats_total    <= 8'd0;
+            stats_scan_idx <= 8'd0;
             
-            // Auto-select registers
-            auto_slot_a    <= 4'd0;
-            auto_slot_b    <= 4'd0;
-            auto_cand_count<= 4'd0;
-            auto_scan_idx  <= 4'd0;
+            // Auto-select registers (7-bit for 128 slots)
+            auto_slot_a    <= 7'd0;
+            auto_slot_b    <= 7'd0;
+            auto_cand_count<= 7'd0;
+            auto_scan_idx  <= 8'd0;
             auto_mode      <= 1'b0;
             
-            // Find slot registers
+            // Find slot registers (7-bit for 128 slots)
             find_target_id   <= 8'd0;
-            find_slot_result <= 4'd0;
+            find_slot_result <= 7'd0;
             find_slot_found  <= 1'b0;
-            find_scan_idx    <= 4'd0;
+            find_scan_idx    <= 8'd0;
             operand_count    <= 2'd0;
             
             // Filter registers
             filter_m      <= 3'd0;
             filter_n      <= 3'd0;
             filter_active <= 1'b0;
+            
+            // Echo registers
+            echo_slot     <= 7'd0;
+            echo_dim_m    <= 3'd0;
+            echo_dim_n    <= 3'd0;
+            echo_next_state <= 6'd0;
+            echo_idx      <= 7'd0;
+            echo_row      <= 4'd0;
+            echo_col      <= 4'd0;
             
             // Config Defaults
             cfg_max_mat  <= 4'd2;  // Default: Max 2 matrices per size
@@ -336,27 +373,27 @@ module ctrl_fsm (
             input_idx    <= 5'd0;
             line_started <= 1'b0;
             
-            // Dynamic Slot Array Initialization
-            slot_valid   <= 16'd0;  // All slots empty
+            // Dynamic Slot Array Initialization (128 slots)
+            slot_valid   <= 128'd0;  // All slots empty
             next_matrix_id <= 8'd1;
             
-            // Allocation registers
-            target_slot      <= 4'd0;
-            alloc_scan_idx   <= 4'd0;
-            alloc_size_count <= 4'd0;
-            alloc_empty_slot <= 4'd0;
-            alloc_oldest_slot<= 4'd0;
+            // Allocation registers (7-bit for 128 slots)
+            target_slot      <= 7'd0;
+            alloc_scan_idx   <= 8'd0;
+            alloc_size_count <= 7'd0;
+            alloc_empty_slot <= 7'd0;
+            alloc_oldest_slot<= 7'd0;
             alloc_oldest_id  <= 8'hFF;  // Max value for comparison
             alloc_found_empty<= 1'b0;
             
-            // Manual selection registers
+            // Manual selection registers (7-bit for 128 slots)
             sel_m            <= 3'd0;
             sel_n            <= 3'd0;
-            sel_x            <= 4'd0;
-            sel_match_count  <= 4'd0;
-            sel_match_slot_0 <= 4'd0;
-            sel_match_slot_1 <= 4'd0;
-            sel_scan_idx     <= 5'd0;
+            sel_x            <= 7'd0;
+            sel_match_count  <= 7'd0;
+            sel_match_slot_0 <= 7'd0;
+            sel_match_slot_1 <= 7'd0;
+            sel_scan_idx     <= 8'd0;
             sel_input_phase  <= 2'd0;
             
             // Initialize slot arrays (Verilog-2001 compatible loop)
@@ -373,6 +410,22 @@ module ctrl_fsm (
             timer_start   <= 1'b0;
             mem_global_we <= 1'b0;
 
+            // ============================================================
+            // Global S1 (btn_reset) Handler: Return to Main Menu
+            // ============================================================
+            // Pressing S1 from any state will abort current operation and
+            // return to main menu. Excluded states: S_RESET, S_MAIN_MENU
+            if (btn_reset && state != S_RESET && state != S_MAIN_MENU) begin
+                error_flag   <= 1'b0;
+                op_running   <= 1'b0;
+                input_idx    <= 5'd0;
+                line_started <= 1'b0;
+                print_busy   <= 1'b0;
+                start_print  <= 1'b1;
+                print_type   <= 4'd5;  // Print "[MENU]" message
+                print_val    <= 32'd0;
+                state        <= S_MAIN_MENU;
+            end else
             case (state)
                 S_RESET: begin
                     state        <= S_MAIN_MENU;
@@ -387,6 +440,7 @@ module ctrl_fsm (
                     input_idx    <= 5'd0;
                     line_started <= 1'b0;
                     error_flag   <= 1'b0;
+                    conv_mode    <= 1'b0;  // Clear conv mode display
                     
                     if (btn_confirm) begin
                         mode_sel <= sw[7:5];
@@ -463,8 +517,8 @@ module ctrl_fsm (
                             // Check if index is within matrix size
                             if (i < {3'd0, dim_m} * {3'd0, dim_n}) begin
                                 if (i + 2 < input_idx) begin
-                                    // Value exists in buffer - validate magnitude
-                                    if (input_buffer[i + 2] > 12'sd9 || input_buffer[i + 2] < 12'sd0) begin
+                                    // Value exists in buffer - validate magnitude (-999 to 999)
+                                    if (input_buffer[i + 2] > 12'sd999 || input_buffer[i + 2] < -12'sd999) begin
                                         error_flag <= 1'b1;
                                     end
                                     elements[i] <= input_buffer[i + 2];
@@ -950,6 +1004,12 @@ module ctrl_fsm (
                         op_running <= 1'b0;
                         op_start   <= 1'b0;
                         
+                        // Capture conv cycles for 7-seg display if convolution
+                        if (is_conv) begin
+                            conv_mode <= 1'b1;
+                            conv_cycles_display <= conv_cycles_in[15:0];
+                        end
+                        
                         // Prepare for Result Display
                         print_idx  <= 7'd0;
                         print_row  <= 4'd0;
@@ -1056,7 +1116,20 @@ module ctrl_fsm (
 
                 S_BACK_TO_MENU: begin
                     seg_op_char <= 4'd0;  // Reset 7-Seg
-                    state <= S_MAIN_MENU;
+                    
+                    // Print conv cycles to UART if convolution mode
+                    if (is_conv && !print_busy) begin
+                        start_print <= 1'b1;
+                        print_type <= 4'd12;  // TYPE_CYCLES
+                        print_val <= {16'd0, conv_cycles_display};
+                        print_busy <= 1'b1;
+                    end else if (is_conv && print_busy && print_done) begin
+                        print_busy <= 1'b0;
+                        start_print <= 1'b0;
+                        state <= S_OP_COMPLETE; // Go to post-op workflow
+                    end else if (!is_conv) begin
+                        state <= S_OP_COMPLETE; // Non-conv: go directly
+                    end
                 end
 
                 S_ERROR: begin
@@ -1067,20 +1140,46 @@ module ctrl_fsm (
                 end
 
                 S_COUNTDOWN: begin
+                    // During countdown, user can re-input operands (M N X)
                     if (timer_timeout) begin
                         error_flag <= 1'b0;
                         state      <= S_TIMEOUT;
                     end
-                    // Allow manual abort with confirm button
-                    if (btn_confirm) begin
-                        error_flag <= 1'b0;
-                        state      <= S_MAIN_MENU;
-                    end
-
-                    // Allow updating timer dynamically
+                    
+                    // Accept operand input via UART (M, N, X sequence)
                     if (val_valid) begin
-                        cfg_tmr_val <= parsed_val[7:0];
-                        timer_start <= 1'b1;
+                        case (sel_input_phase)
+                            2'd0: begin
+                                sel_m <= parsed_val[2:0];
+                                sel_input_phase <= 2'd1;
+                            end
+                            2'd1: begin
+                                sel_n <= parsed_val[2:0];
+                                sel_input_phase <= 2'd2;
+                            end
+                            2'd2: begin
+                                sel_x <= parsed_val[3:0];
+                                // Input complete, wait for confirm
+                            end
+                        endcase
+                        error_flag <= 1'b0; // Clear error on new input
+                    end
+                    
+                    // On confirm: validate input and proceed
+                    if (btn_confirm) begin
+                        if (sel_input_phase == 2'd2) begin
+                            // Input complete, go validate
+                            sel_scan_idx <= 5'd0;
+                            sel_match_count <= 4'd0;
+                            sel_match_slot_0 <= 4'd0;
+                            sel_match_slot_1 <= 4'd0;
+                            error_flag <= 1'b0;
+                            state <= S_SEL_FIND;
+                        end else begin
+                            // Incomplete input, return to main menu
+                            error_flag <= 1'b0;
+                            state <= S_MAIN_MENU;
+                        end
                     end
                 end
 
@@ -1122,10 +1221,23 @@ module ctrl_fsm (
 
                 S_CFG_APPLY: begin
                     // Apply all config modifications atomically
-                    cfg_max_mat <= next_max_mat;
+                    // Clamp max matrices per size to 1-5
+                    if (next_max_mat < 4'd1)
+                        cfg_max_mat <= 4'd1;
+                    else if (next_max_mat > 4'd5)
+                        cfg_max_mat <= 4'd5;
+                    else
+                        cfg_max_mat <= next_max_mat;
+                    
                     cfg_val_min <= next_val_min;
                     cfg_val_max <= next_val_max;
-                    cfg_tmr_val <= next_tmr_val;
+                    // Clamp timer value to 5-15 seconds
+                    if (next_tmr_val < 8'd5)
+                        cfg_tmr_val <= 8'd5;
+                    else if (next_tmr_val > 8'd15)
+                        cfg_tmr_val <= 8'd15;
+                    else
+                        cfg_tmr_val <= next_tmr_val;
                     state <= S_CFG_DONE;
                 end
 
@@ -1315,37 +1427,50 @@ module ctrl_fsm (
                 end
 
                 S_AUTO_PICK: begin
-                    // Assign Found Slots to Operands
-                    if (auto_cand_count >= 1) begin
-                        addr_a <= ({auto_slot_a, 5'd0});
-                        dim_m <= slot_m[auto_slot_a];
-                        dim_n <= slot_n[auto_slot_a];
-                    end
-                    if (auto_cand_count >= 2) begin
-                        addr_b <= ({auto_slot_b, 5'd0});
-                        op_p <= slot_n[auto_slot_b];
-                    end
-                    
-                    // Set Dimensions based on Op Mode (Bypasses S_OP_CHECK)
+                    // Convolution Special Case: Image fixed to Slot 0, Kernel from auto-select
                     if (op_mode == 3'd4) begin
-                        // CONVOLUTION
-                        is_conv <= 1'b1;
-                        op_m <= 3'd5; op_n <= 3'd5; // Safety Defaults
-                    end else if (op_mode == OP_MATMULT) begin
-                        is_conv <= 1'b0;
-                        op_m <= slot_m[auto_slot_a];
-                        op_n <= slot_n[auto_slot_a];
-                    end else if (op_mode == OP_TRANSPOSE) begin
-                        is_conv <= 1'b0;
-                        op_m <= slot_n[auto_slot_a]; // Swap for transpose output
-                        op_n <= slot_m[auto_slot_a];
-                        op_p <= slot_m[auto_slot_a];
+                        // CONVOLUTION: addr_a = Slot 0 (Image), addr_b = first found slot (Kernel)
+                        if (slot_valid[0] && auto_cand_count >= 1) begin
+                            addr_a <= 10'd0;  // Slot 0 for Image
+                            addr_b <= ({auto_slot_a, 5'd0});  // First found slot as Kernel
+                            dim_m <= slot_m[0];
+                            dim_n <= slot_n[0];
+                            op_p <= slot_n[auto_slot_a];
+                            is_conv <= 1'b1;
+                            op_m <= 3'd5; op_n <= 3'd5;
+                        end else begin
+                            // Error: Slot 0 not valid for convolution
+                            error_flag <= 1'b1;
+                            state <= S_ERROR;
+                        end
                     end else begin
-                        is_conv <= 1'b0;
-                        // Add/Scalar: Dimensions match input
-                        op_m <= slot_m[auto_slot_a];
-                        op_n <= slot_n[auto_slot_a];
-                        op_p <= slot_n[auto_slot_a];
+                        // Normal Operation: Use auto-selected slots
+                        if (auto_cand_count >= 1) begin
+                            addr_a <= ({auto_slot_a, 5'd0});
+                            dim_m <= slot_m[auto_slot_a];
+                            dim_n <= slot_n[auto_slot_a];
+                        end
+                        if (auto_cand_count >= 2) begin
+                            addr_b <= ({auto_slot_b, 5'd0});
+                            op_p <= slot_n[auto_slot_b];
+                        end
+                        
+                        // Set Dimensions based on Op Mode
+                        if (op_mode == OP_MATMULT) begin
+                            is_conv <= 1'b0;
+                            op_m <= slot_m[auto_slot_a];
+                            op_n <= slot_n[auto_slot_a];
+                        end else if (op_mode == OP_TRANSPOSE) begin
+                            is_conv <= 1'b0;
+                            op_m <= slot_n[auto_slot_a];
+                            op_n <= slot_m[auto_slot_a];
+                            op_p <= slot_m[auto_slot_a];
+                        end else begin
+                            is_conv <= 1'b0;
+                            op_m <= slot_m[auto_slot_a];
+                            op_n <= slot_n[auto_slot_a];
+                            op_p <= slot_n[auto_slot_a];
+                        end
                     end
                     
                     // Auto-Scalar Generation (0-9)
@@ -1355,9 +1480,13 @@ module ctrl_fsm (
                          else
                              op_scalar <= {8'd0, next_matrix_id[3:0]};
                     end
-                    addr_c <= RESULT_BASE;
-                    auto_mode <= 1'b0;
-                    state <= S_PRINT_OP_A; // Show user what was picked
+                    
+                    // Skip to error on convolution failure, otherwise proceed
+                    if (!(op_mode == 3'd4 && (!slot_valid[0] || auto_cand_count < 1))) begin
+                        addr_c <= RESULT_BASE;
+                        auto_mode <= 1'b0;
+                        state <= S_PRINT_OP_A;
+                    end
                 end
 
                 // ============================================================
@@ -1365,9 +1494,9 @@ module ctrl_fsm (
                 // Lookup physical slot index from logical matrix ID
                 // ============================================================
                 S_FIND_SLOT: begin
-                    find_scan_idx   <= 4'd0;
+                    find_scan_idx   <= 8'd0;
                     find_slot_found <= 1'b0;
-                    find_slot_result<= 4'd0;
+                    find_slot_result<= 7'd0;
                     state <= S_FIND_SLOT_SCAN;
                 end
 
@@ -1444,19 +1573,43 @@ module ctrl_fsm (
                         print_busy <= 1'b1;
                     end else if (print_done) begin
                         print_busy <= 1'b0;
-                        state <= S_PRINT_OP_B;
+                        start_print <= 1'b0;
+                        // Setup echo for matrix A
+                        echo_slot <= auto_slot_a;
+                        echo_dim_m <= slot_m[auto_slot_a];
+                        echo_dim_n <= slot_n[auto_slot_a];
+                        echo_next_state <= S_PRINT_OP_B;
+                        state <= S_ECHO_INIT;
                     end
                 end
 
                 S_PRINT_OP_B: begin
                     if (!print_busy) begin
                         start_print <= 1'b1;
-                        print_type <= 4'd9;  // TYPE_OP_B ("B=")
-                        print_val <= {24'd0, slot_id[auto_slot_b]};
+                        if (op_mode == OP_SCALAR) begin
+                            // Print scalar value for scalar multiplication
+                            print_type <= 4'd11;  // TYPE_SCALAR ("S=")
+                            print_val <= {{20{op_scalar[11]}}, op_scalar}; // Sign extend scalar
+                        end else begin
+                            // Print operand B for other operations
+                            print_type <= 4'd9;  // TYPE_OP_B ("B=")
+                            print_val <= {24'd0, slot_id[auto_slot_b]};
+                        end
                         print_busy <= 1'b1;
                     end else if (print_done) begin
                         print_busy <= 1'b0;
-                        state <= S_VALIDATE_OP;
+                        start_print <= 1'b0;
+                        if (op_mode == OP_SCALAR) begin
+                            // Scalar mode: no B matrix to echo, go directly to validation
+                            state <= S_VALIDATE_OP;
+                        end else begin
+                            // Setup echo for matrix B
+                            echo_slot <= auto_slot_b;
+                            echo_dim_m <= slot_m[auto_slot_b];
+                            echo_dim_n <= slot_n[auto_slot_b];
+                            echo_next_state <= S_VALIDATE_OP;
+                            state <= S_ECHO_INIT;
+                        end
                     end
                 end
 
@@ -1597,27 +1750,139 @@ module ctrl_fsm (
                     end else if (print_done) begin
                         print_busy <= 1'b0;
                         
-                        // Proceed to Next Step
+                        // Setup echo for the selected matrix
                         if (operand_count == 2'd0) begin
-                            if (op_mode == OP_TRANSPOSE || op_mode == 3'd4) begin
-                                // Single Op done
-                                addr_c <= RESULT_BASE;
-                                state <= S_VALIDATE_OP;
-                            end else if (op_mode == OP_SCALAR) begin
-                                // Wait for scalar input
-                                operand_count <= 2'd1;
-                                state <= S_OP_OPERAND_SELECT;
+                            if (op_mode == 3'd4) begin
+                                // Conv: echo kernel (B)
+                                echo_slot <= auto_slot_b;
+                                echo_dim_m <= slot_m[auto_slot_b];
+                                echo_dim_n <= slot_n[auto_slot_b];
                             end else begin
-                                // Wait for second operand
+                                // Normal: echo A
+                                echo_slot <= auto_slot_a;
+                                echo_dim_m <= slot_m[auto_slot_a];
+                                echo_dim_n <= slot_n[auto_slot_a];
+                            end
+                            
+                            // Determine return state after echo
+                            if (op_mode == OP_TRANSPOSE || op_mode == 3'd4) begin
+                                addr_c <= RESULT_BASE;
+                                echo_next_state <= S_VALIDATE_OP;
+                            end else if (op_mode == OP_SCALAR) begin
+                                operand_count <= 2'd1;
+                                echo_next_state <= S_OP_OPERAND_SELECT;
+                            end else begin
                                 operand_count <= 2'd1;
                                 sel_input_phase <= 2'd0;
-                                state <= S_OP_OPERAND_SELECT;
+                                echo_next_state <= S_OP_OPERAND_SELECT;
                             end
                         end else begin
-                            // Second Op done
+                            // Second Op: echo B
+                            echo_slot <= auto_slot_b;
+                            echo_dim_m <= slot_m[auto_slot_b];
+                            echo_dim_n <= slot_n[auto_slot_b];
                             is_conv <= 1'b0;
                             addr_c <= RESULT_BASE;
-                            state <= S_VALIDATE_OP;
+                            echo_next_state <= S_VALIDATE_OP;
+                        end
+                        state <= S_ECHO_INIT;
+                    end
+                end
+
+
+                // ============================================================
+                // Post-Operation Workflow Control (S_OP_COMPLETE)
+                // User can: Continue same op, Switch op type, or Exit to menu
+                // ============================================================
+                S_OP_COMPLETE: begin
+                    if (btn_confirm) begin
+                        case (sw[7:5])
+                            3'd0: begin op_mode <= OP_TRANSPOSE; seg_op_char <= 4'd1; end
+                            3'd1: begin op_mode <= OP_ADD;       seg_op_char <= 4'd2; end
+                            3'd2: begin op_mode <= OP_SCALAR;    seg_op_char <= 4'd3; end
+                            3'd3: begin op_mode <= OP_MATMULT;   seg_op_char <= 4'd4; end
+                            3'd4: begin op_mode <= 3'd4;         seg_op_char <= 4'd5; end // Conv
+                            default: begin
+                                // SW[7:5] = 5/6/7 -> Return to Main Menu
+                                state <= S_MAIN_MENU;
+                            end
+                        endcase
+                        // If valid op selected (0-4), go to operand selection
+                        if (sw[7:5] <= 3'd4) begin
+                            operand_count <= 2'd0;
+                            sel_input_phase <= 2'd0;
+                            state <= S_OP_OPERAND_SELECT;
+                        end
+                    end
+                end
+
+
+                // ============================================================
+                // Matrix Echo States (Display operand contents)
+                // ============================================================
+                S_ECHO_INIT: begin
+                    // Initialize counters for matrix echo
+                    print_idx <= 7'd0;
+                    print_row <= 4'd0;
+                    print_col <= 4'd0;
+                    print_busy <= 1'b0;
+                    // Set memory address to start of echo_slot
+                    mem_addr <= ({echo_slot, 5'd0});
+                    state <= S_ECHO_READ;
+                end
+
+                S_ECHO_READ: begin
+                    // Wait one cycle for BRAM read latency
+                    state <= S_ECHO_LATCH;
+                end
+
+                S_ECHO_LATCH: begin
+                    // Latch data and start printing
+                    start_print <= 1'b1;
+                    print_type <= 4'd2; // Signed decimal
+                    print_val <= {{20{mem_rdata[11]}}, mem_rdata};
+                    print_busy <= 1'b1;
+                    state <= S_ECHO_PRINT;
+                end
+
+                S_ECHO_PRINT: begin
+                    // Wait for print to complete
+                    if (print_done) begin
+                        print_busy <= 1'b0;
+                        // Print delimiter (space or newline)
+                        if (print_col + 1 >= {1'b0, echo_dim_n}) begin
+                            start_print <= 1'b1;
+                            print_type <= 4'd3; // Newline
+                        end else begin
+                            start_print <= 1'b1;
+                            print_type <= 4'd4; // Space
+                        end
+                        print_busy <= 1'b1;
+                        state <= S_ECHO_DELIM;
+                    end
+                end
+
+                S_ECHO_DELIM: begin
+                    // Wait for delimiter print, advance counters
+                    if (print_done) begin
+                        print_busy <= 1'b0;
+                        print_col <= print_col + 1;
+                        print_idx <= print_idx + 1;
+
+                        // Wrap column counter
+                        if (print_col + 1 >= {1'b0, echo_dim_n}) begin
+                            print_col <= 4'd0;
+                            print_row <= print_row + 1;
+                        end
+
+                        // Check if all elements printed
+                        if (print_idx + 1 < {3'd0, echo_dim_m} * {3'd0, echo_dim_n}) begin
+                            // More elements: read next
+                            mem_addr <= ({echo_slot, 5'd0}) + print_idx + 1;
+                            state <= S_ECHO_READ;
+                        end else begin
+                            // Echo complete: go to next state
+                            state <= echo_next_state;
                         end
                     end
                 end

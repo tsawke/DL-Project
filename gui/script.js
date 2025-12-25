@@ -446,6 +446,9 @@ const UIManager = {
         await this.serial.send(cmd + '\r\n');
     },
 
+    // Flag to track echo mode (operand display before calc)
+    isEchoMode: false,
+
     log(msg, type) {
         const term = document.getElementById('terminal-output');
         // Allow single numbers (convolution output) if strictly numeric
@@ -453,6 +456,15 @@ const UIManager = {
 
         const div = document.createElement('div');
         div.className = `log-line ${type}`;
+
+        // Detect echo headers (e.g., "A:#1", "B:#2", "S=3", "S=-5", "CYCLES:123") and skip verification for them
+        if (/^[AB]:#\d+|^S=\-?\d+|^CYCLES:\d+/.test(msg.trim())) {
+            this.isEchoMode = true;
+        }
+        // Detect result output headers or operation completion (reset echo mode)
+        if (/^RESULT:|^C:|^\[OK\]|^---/.test(msg.trim())) {
+            this.isEchoMode = false;
+        }
 
         if (msg.trim().startsWith('M#')) {
             SlotManager.rxBuffer = []; // Reset buffer on new matrix header
@@ -467,7 +479,11 @@ const UIManager = {
                 cell.textContent = num;
                 div.appendChild(cell);
             });
-            VerificationManager.checkResult(nums);
+
+            // Only trigger verification for actual results, not echo
+            if (!this.isEchoMode) {
+                VerificationManager.checkResult(nums);
+            }
             SlotManager.processRxLine(nums); // Capture to Shadow State
         } else {
             div.textContent = msg;
@@ -505,10 +521,10 @@ const HelpManager = {
 1. **ENTER MODE**: SW[7:5]=000 -> Press S0.
 2. **FORMAT**: Single line: M N e1 e2 e3...
    - M=rows (1-5), N=cols (1-5)
-   - Elements follow 0-9 (Values > 9 trigger ERROR)
+   - Elements: -999 to 999 (negative values supported)
    - Missing elements filled with 0
 3. **SEND**: Type in terminal or use Quick Board.
-4. **ERROR**: LED7 ON = Invalid Dim or Value (>9).
+4. **ERROR**: LED7 ON = Invalid Dim or Value.
 5. **OUTPUT**: Matrix saved with auto ID (M#1, M#2...).`,
 
             'echo': `MODE: ECHO/DISPLAY (SW:010)
@@ -529,6 +545,17 @@ const HelpManager = {
 5. **OVERWRITE**: Only overwrites if ALL 16 slots full/mismatched.
 6. **VERIFY**: Use Mode 010 (Echo) to display slots.`,
 
+            'config': `MODE: SYSTEM CONFIG (SW:100)
+1. **ENTER MODE**: SW[7:5]=100 -> Press S0.
+2. **INPUT 4 VALUES** (via UART, one at a time):
+   - **Value 1**: Max matrices per size (1-5)
+   - **Value 2**: Min element value (e.g. -9)
+   - **Value 3**: Max element value (e.g. 9)
+   - **Value 4**: Countdown timer (5-15 seconds)
+3. **APPLY**: After 4th value, config is applied.
+4. **NOTE**: Timer value clamped to 5-15s range.
+5. **NEGATIVE VALUES**: Min can be negative (-999 to 999).`,
+
             'add': `MODE: ADDITION (SW:011 -> SW:001)
 1. **PREP**: Store 2 same-size matrices.
 2. **CALC MODE**: SW[7:5]=011 -> Press S0.
@@ -538,14 +565,18 @@ const HelpManager = {
    b) **MANUAL**: Send M N X twice:
       - M=rows, N=cols, X=index (1 or 2)
       - Example: 3 3 1 -> first 3x3 matrix
-5. **RESULT**: Watch Terminal.`,
+5. **ECHO**: Selected matrix contents displayed before calc.
+6. **POST-OP**: After result, SW[7:5] selects next action:
+   - 0-4: Continue/Switch operation type
+   - 5-7: Return to main menu`,
 
             'mult': `MODE: MATMUL (SW:011 -> SW:011)
 1. **PREP**: Store A (MxK) and B (KxN).
 2. **CALC MODE**: SW[7:5]=011 -> Press S0.
 3. **OP SELECT**: SW[7:5]=011 (MatMul) -> S0.
 4. **SELECT**: AUTO (S0) or Manual (M N X x2).
-5. **RESULT**: Watch Terminal.`,
+5. **ECHO**: Operand contents shown after selection.
+6. **POST-OP**: SW[7:5] = 0-4 continue, 5-7 exit.`,
 
             'scalar': `MODE: SCALAR (SW:011 -> SW:010)
 1. **PREP**: Store Matrix.
@@ -555,16 +586,18 @@ const HelpManager = {
    a) **AUTO**: S0 (uses pseudo-random scalar 0-9)
    b) **MANUAL**:
       - Send M N X (Select Matrix)
-      - Wait for "A=M#..." display
+      - Wait for matrix echo display
       - Set SW[3:0] (Scalar Value), Press S0
-5. **RESULT**: Watch Terminal.`,
+5. **POST-OP**: SW[7:5] = 0-4 continue, 5-7 exit.`,
 
             'trans': `MODE: TRANSPOSE (SW:011 -> SW:000)
 1. **PREP**: Store Matrix to transpose.
 2. **CALC MODE**: SW[7:5]=011 -> Press S0.
 3. **OP SELECT**: SW[7:5]=000 (Trans) -> S0.
 4. **SELECT**: AUTO (S0) or Manual (M N X).
-5. **RESULT**: Watch Terminal (NxM output).`,
+5. **ECHO**: Matrix contents displayed before calc.
+6. **RESULT**: Watch Terminal (NxM output).
+7. **POST-OP**: SW[7:5] = 0-4 continue, 5-7 exit.`,
 
             'conv': `MODE: CONVOLUTION (SW:011 -> SW:100)
 1. **PREP**: Store 3x3 Kernel.
@@ -575,7 +608,27 @@ const HelpManager = {
    b) **MANUAL**: Single Selection = KERNEL (B).
       - Image (A) is fixed to Slot 0.
       - Select the Kernel via M N X.
-5. **OUTPUT**: 80 values (8x10). (HW Logic Validated).`
+5. **ECHO**: Kernel contents displayed.
+6. **OUTPUT**: 80 values (8x10). (HW Logic Validated).
+7. **POST-OP**: SW[7:5] = 0-4 continue, 5-7 exit.`,
+
+            'error': `ERROR RECOVERY (During Countdown)
+1. **ON ERROR**: LED7 ON, countdown starts.
+2. **RE-INPUT**: During countdown, send M N X.
+3. **CONFIRM**: Press S0 to validate new operand.
+   - If valid -> proceeds to calculation.
+   - If invalid -> error restarts countdown.
+4. **TIMEOUT**: If no input, returns to operand select.
+5. **ABORT**: Press S0 without input -> main menu.`,
+
+            'global': `GLOBAL SHORTCUTS
+1. **S1 (Return)**: Press S1 at ANY time to abort
+   current operation and return to main menu.
+   - Works from any state except reset.
+   - Clears error flags and operation state.
+   - Displays "[MENU]" in terminal.
+2. **S0 (Confirm)**: Context-sensitive confirm.
+3. **SW[7:5]**: Mode selection switches.`
         };
 
         let text = hints[op] || 'Select an operation to see instructions.';

@@ -5,16 +5,16 @@ module conv2d (
     output reg done,                 // Done signal, asserted when convolution is complete
     
     // Kernel Access (RAM)
-    input wire [9:0] kernel_addr_base, // Base address for reading kernel weights
+    input wire [11:0] kernel_addr_base, // Base address for reading kernel weights (12-bit)
     output reg mem_re,               // Memory read enable
-    output reg [9:0] mem_raddr,      // Memory read address
+    output reg [11:0] mem_raddr,     // Memory read address (12-bit)
     input wire signed [11:0] mem_rdata, // Read data (kernel weight), 12-bit signed
     
     // Result Write (RAM)
     output reg mem_we,               // Memory write enable
-    output reg [9:0] mem_waddr,      // Memory write address
+    output reg [11:0] mem_waddr,     // Memory write address (12-bit)
     output reg signed [11:0] mem_wdata, // Write data (convolution result), 12-bit signed
-    input wire [9:0] result_addr_base, // Base address for writing results
+    input wire [11:0] result_addr_base, // Base address for writing results (12-bit)
     
     // ROM Access (Image)
     output reg [3:0] rom_row,        // Row address for image ROM
@@ -122,27 +122,22 @@ module conv2d (
                     state <= S_LOAD_K_REQ;
                 end
                 
-                // Calculation Loop
-                // Performs convolution: Sliding window over image
+                // Calculation Loop (Optimized: 2 cycles per MAC)
+                // S_CALC_REQ: Issue ROM request for current position
+                // S_CALC_MAC: Wait for ROM data, perform MAC, issue next request
                 S_CALC_REQ: begin
                     // Request ROM data at current kernel window position (out_r+kr, out_c+kc)
                     rom_row <= out_r + kr;
                     rom_col <= out_c + kc;
-                    state <= S_CALC_WAIT;
+                    state <= S_CALC_WAIT; // Wait 1 cycle for ROM latency
                 end
                 
                 S_CALC_WAIT: begin
-                    // Wait for ROM access (1 cycle latency)
-                    state <= S_CALC_ACC;
-                end
-                
-                S_CALC_ACC: begin
+                    // ROM data now valid - perform MAC and advance iterator
                     // MAC Operation: Accumulate (Image Pixel * Kernel Weight)
-                    // Image pixel is zero-extended to 32 wires
-                    // Kernel weight is sign-extended to 32 wires
                     acc <= acc + ({{28{1'b0}}, rom_data} * {{20{kernel[kr*3+kc][11]}}, kernel[kr*3+kc]});
                     
-                    // Iterate through 3x3 kernel
+                    // Advance kernel iterator
                     if (kc == 2) begin
                         kc <= 0;
                         if (kr == 2) begin
@@ -150,11 +145,17 @@ module conv2d (
                             state <= S_WRITE; // Window done, write result
                         end else begin
                             kr <= kr + 1;
-                            state <= S_CALC_REQ;
+                            // Issue next ROM request (pipelining)
+                            rom_row <= out_r + kr + 1;
+                            rom_col <= out_c;
+                            // Stay in S_CALC_WAIT for next MAC (skip S_CALC_REQ)
                         end
                     end else begin
                         kc <= kc + 1;
-                        state <= S_CALC_REQ;
+                        // Issue next ROM request (pipelining)
+                        rom_row <= out_r + kr;
+                        rom_col <= out_c + kc + 1;
+                        // Stay in S_CALC_WAIT for next MAC (skip S_CALC_REQ)
                     end
                 end
                 

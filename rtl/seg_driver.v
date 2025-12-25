@@ -21,6 +21,8 @@ module seg_driver (
     input wire [3:0] op_char_idx, // Operation Char Index (0:Blank, 1:t, 2:A, 3:b, 4:C, 5:J)
     input wire [3:0] dim_m,       // Row Dimension (0-9) to display on Digit 0
     input wire [3:0] dim_n,       // Col Dimension (0-9) to display on Digit 1
+    input wire conv_mode,         // Convolution mode flag (display cycles when high)
+    input wire [15:0] conv_cycles, // Convolution cycle count (0-9999 displayed)
     output reg [7:0] seg_an,      // Digit Anode Select (Active High)
     output reg [7:0] seg_seg      // Segment Cathode Pattern (Active High)
 );
@@ -110,10 +112,48 @@ module seg_driver (
                 seg_seg = get_char_code(op_char_idx);
             end
 
-            // seg_an[2], 4, 5, 6, 7 - blank
-            3'd2, 3'd4, 3'd5, 3'd6, 3'd7: begin
+            // seg_an[2], 4, 5, 6, 7 - conv cycles or blank
+            3'd2: begin
                 seg_an = 8'h00;
                 seg_seg = 8'h00;
+            end
+            
+            // Rightmost 4 digits (4-7): Conv cycles display (thousands, hundreds, tens, ones)
+            3'd4: begin
+                if (conv_mode) begin
+                    seg_an = 8'b00010000; // bit 4 active
+                    seg_seg = get_hex_code((conv_cycles / 1000) % 10); // Thousands
+                end else begin
+                    seg_an = 8'h00;
+                    seg_seg = 8'h00;
+                end
+            end
+            3'd5: begin
+                if (conv_mode) begin
+                    seg_an = 8'b00100000; // bit 5 active
+                    seg_seg = get_hex_code((conv_cycles / 100) % 10); // Hundreds
+                end else begin
+                    seg_an = 8'h00;
+                    seg_seg = 8'h00;
+                end
+            end
+            3'd6: begin
+                if (conv_mode) begin
+                    seg_an = 8'b01000000; // bit 6 active
+                    seg_seg = get_hex_code((conv_cycles / 10) % 10); // Tens
+                end else begin
+                    seg_an = 8'h00;
+                    seg_seg = 8'h00;
+                end
+            end
+            3'd7: begin
+                if (conv_mode) begin
+                    seg_an = 8'b10000000; // bit 7 active (rightmost)
+                    seg_seg = get_hex_code(conv_cycles % 10); // Ones
+                end else begin
+                    seg_an = 8'h00;
+                    seg_seg = 8'h00;
+                end
             end
         endcase
     end

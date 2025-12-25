@@ -55,6 +55,8 @@ module uart_display (
     localparam TYPE_OP_A    = 4'd8;  // Print "A=M#X\r\n"
     localparam TYPE_OP_B    = 4'd9;  // Print "B=M#Y\r\n"
     localparam TYPE_SIZE    = 4'd10; // Print "MxNxX " (Dimensions)
+    localparam TYPE_SCALAR  = 4'd11; // Print "S=X\r\n" (Scalar value)
+    localparam TYPE_CYCLES  = 4'd12; // Print "CYCLES:XXXX\r\n" (Conv cycles)
     
     localparam ALIGN_WIDTH  = 6;     // Alignment width (unused in current Tab mode)
 
@@ -230,6 +232,22 @@ module uart_display (
                             state <= S_PRINT_REQ;
                             print_idx <= 0;
                         end
+                        TYPE_SCALAR: begin
+                            // Scalar Value Format: "S=X\r\n" (Signed integer)
+                            // Use signed decimal printing for the value
+                            buffer[0] <= 8'h53;  // 'S'
+                            buffer[1] <= 8'h3D;  // '='
+                            buf_len <= 2;
+                            // Prepare for signed decimal conversion
+                            if (print_value[31]) begin
+                                bin_scratch <= ~print_value + 1;
+                                is_neg <= 1;
+                            end else begin
+                                bin_scratch <= print_value;
+                                is_neg <= 0;
+                            end
+                            state <= S_DABBLE;
+                        end
                         TYPE_DEC: begin
                             // Prepare for Decimal Conversion
                             bin_scratch <= print_value;
@@ -245,6 +263,21 @@ module uart_display (
                                 bin_scratch <= print_value;
                                 is_neg <= 0;
                             end
+                            state <= S_DABBLE;
+                        end
+                        TYPE_CYCLES: begin
+                            // Cycles Format: "CYCLES:XXXX\r\n"
+                            // Setup prefix buffer then convert value
+                            buffer[0] <= 8'h43;  // 'C'
+                            buffer[1] <= 8'h59;  // 'Y'
+                            buffer[2] <= 8'h43;  // 'C'
+                            buffer[3] <= 8'h4C;  // 'L'
+                            buffer[4] <= 8'h45;  // 'E'
+                            buffer[5] <= 8'h53;  // 'S'
+                            buffer[6] <= 8'h3A;  // ':'
+                            buf_len <= 7;
+                            bin_scratch <= print_value;
+                            is_neg <= 0;
                             state <= S_DABBLE;
                         end
                         default: state <= S_DONE;

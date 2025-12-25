@@ -104,11 +104,14 @@
                             <option value="input">INPUT (SW:000)</option>
                             <option value="gen">RANDOM GEN (SW:001)</option>
                             <option value="echo">ECHO/DISPLAY (SW:010)</option>
+                            <option value="config">SYSTEM CONFIG (SW:100)</option>
                             <option value="add">ADDITION (CALC:011→ADD:001)</option>
                             <option value="mult">MULTIPLICATION (CALC:011→MUL:011)</option>
                             <option value="scalar">SCALAR MULT (CALC:011→SCL:010)</option>
                             <option value="trans">TRANSPOSE (CALC:011→TRN:000)</option>
                             <option value="conv">CONVOLUTION (CALC:011→CNV:100)</option>
+                            <option value="error">ERROR RECOVERY</option>
+                            <option value="global">GLOBAL SHORTCUTS (S1)</option>
                         </select>
                     </div>
 
@@ -224,6 +227,12 @@
                 <p>2. Set Matrix Dimensions and fill values.</p>
                 <p>3. Click <strong>TRANSMIT DATA</strong> to send.</p>
                 <p>4. Check <strong>DATA STREAM</strong> for results.</p>
+
+                <h4>NEW FEATURES</h4>
+                <p>- <strong>Matrix Echo</strong>: Operands display full contents before calc.</p>
+                <p>- <strong>Post-Op Control</strong>: After result, SW[7:5] 0-4 continue, 5-7 exit.</p>
+                <p>- <strong>Error Recovery</strong>: Re-input operands during countdown.</p>
+                <p>- <strong>System Config</strong>: SW[7:5]=100 to set timer (5-15s), limits.</p>
 
                 <h4>TROUBLESHOOTING</h4>
                 <p>- If OFFLINE: Close PuTTY/Vivado.</p>

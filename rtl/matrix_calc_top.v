@@ -106,9 +106,9 @@ module matrix_calc_top #(
     wire [3:0]  print_type;
     wire [31:0] print_val;
 
-    // Memory Access Buses
+    // Memory Access Buses (12-bit addresses for 4096-word memory)
     wire        mem_we_fsm, mem_we_rng, mem_we_op, mem_re_op;
-    wire [9:0]  mem_addr_fsm, mem_addr_rng, mem_raddr_op, mem_waddr_op;
+    wire [11:0] mem_addr_fsm, mem_addr_rng, mem_raddr_op, mem_waddr_op;
     wire signed [11:0] mem_wdata_fsm, mem_wdata_rng, mem_wdata_op, mem_rdata;
 
     // RNG Signals
@@ -116,13 +116,13 @@ module matrix_calc_top #(
     wire [7:0]  rng_data;
     wire [2:0]  rng_r, rng_c;
     wire [1:0]  rng_cnt;
-    wire [9:0]  rng_slot_addr_0, rng_slot_addr_1;
+    wire [11:0] rng_slot_addr_0, rng_slot_addr_1;
 
     // Operation Control Signals
     wire        op_start, op_done;
     wire [2:0]  op_mode, op_m, op_n, op_p;
     wire signed [11:0] op_scalar;
-    wire [9:0]  addr_a, addr_b, addr_c;
+    wire [11:0] addr_a, addr_b, addr_c;
 
     // Peripherals (Timer, LED, Seg)
     wire        tmr_start, tmr_out;
@@ -135,9 +135,13 @@ module matrix_calc_top #(
     // Convolution Accelerator Signals
     wire        conv_start, conv_done;
     wire        mem_we_conv, mem_re_conv;
-    wire [9:0]  mem_raddr_conv, mem_waddr_conv;
+    wire [11:0] mem_raddr_conv, mem_waddr_conv;
     wire signed [11:0] mem_wdata_conv;
     wire [31:0] conv_cycles;
+    
+    // Conv cycles display signals
+    wire        conv_mode;
+    wire [15:0] conv_cycles_display;
 
     // Operation Type Decoding
     assign conv_start   = op_start && (op_mode == 3'd4);
@@ -152,9 +156,9 @@ module matrix_calc_top #(
     // These phases are mutually exclusive by FSM design, so priority is technically safe.
     
     reg        final_we;
-    reg [9:0]  final_waddr;
+    reg [11:0]  final_waddr;
     reg signed [11:0] final_wdata;
-    wire [9:0] final_raddr;
+    wire [11:0] final_raddr;
     
     // Config Signals
     wire [3:0]  cfg_max_mat;
@@ -181,7 +185,7 @@ module matrix_calc_top #(
             final_wdata = mem_wdata_conv;
         end else begin
             final_we    = 1'b0;
-            final_waddr = 10'd0;
+            final_waddr = 12'd0;
             final_wdata = 12'sd0;
         end
     end
@@ -394,6 +398,8 @@ module matrix_calc_top #(
         .op_char_idx(s_char),
         .dim_m(seg_dim_m),
         .dim_n(seg_dim_n),
+        .conv_mode(conv_mode),
+        .conv_cycles(conv_cycles_display),
         .seg_an(seg_an),
         .seg_seg(seg_seg)
     );
@@ -445,6 +451,9 @@ module matrix_calc_top #(
         .seg_dim_m(seg_dim_m),
         .seg_dim_n(seg_dim_n),
         .op_running(op_run),
+        .conv_mode(conv_mode),
+        .conv_cycles_display(conv_cycles_display),
+        .conv_cycles_in(conv_cycles),
         .cfg_max_mat(cfg_max_mat),
         .cfg_val_min(cfg_val_min),
         .cfg_val_max(cfg_val_max),

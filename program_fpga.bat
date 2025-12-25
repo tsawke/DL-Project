@@ -45,7 +45,7 @@ echo.
 REM ---------------------------------------------------------------------------
 REM Execute Vivado Hardware Manager
 REM ---------------------------------------------------------------------------
-"%VIVADO_BAT%"call vivado -mode batch -source tcl\program_fpga.tcl -notrace -log program_log.txt
+call "%VIVADO_BAT%" -mode batch -source tcl\program_fpga.tcl -notrace -log program_log.txt
 
 if %ERRORLEVEL% EQU 0 (
     echo.
