@@ -794,7 +794,7 @@ module ctrl_fsm (
                         // Use 6-bit extension to prevent 3-bit multiplication overflow
                         if (print_idx + 1 < {3'd0, dim_m} * {3'd0, dim_n}) begin
                             // Calculate Address: current_slot_base + element_index
-                            mem_addr <= ({current_slot[3:0], 5'd0}) + print_idx + 1;
+                            mem_addr <= ({current_slot[6:0], 5'd0}) + print_idx + 1;
                             state <= S_DISP_READ_WAIT;
                         end else begin
                             // Matrix complete, move to next slot
@@ -811,7 +811,7 @@ module ctrl_fsm (
                             start_print <= 1'b1;
                             print_type <= 4'd6;  // TYPE_HEADER: prints "Matrix ID:" format
                             // Get slot ID (from metadata)
-                            print_val <= {24'd0, slot_id[current_slot[3:0]]};
+                            print_val <= {24'd0, slot_id[current_slot[6:0]]};
                             print_busy <= 1'b1;
                         end else if (print_done) begin
                             header_printed <= 1'b1;
@@ -836,13 +836,13 @@ module ctrl_fsm (
                 S_DISP_DONE: begin
                     // Iterate through all slots to find next valid matrix
                     if (current_slot < MAX_SLOTS) begin
-                        if (slot_valid[current_slot[3:0]]) begin
+                        if (slot_valid[current_slot[6:0]]) begin
                             // Check against active filter
-                            if (!filter_active || (slot_m[current_slot[3:0]] == filter_m && slot_n[current_slot[3:0]] == filter_n)) begin
+                            if (!filter_active || (slot_m[current_slot[6:0]] == filter_m && slot_n[current_slot[6:0]] == filter_n)) begin
                                 // Valid match found - setup display
-                                dim_m <= slot_m[current_slot[3:0]];
-                                dim_n <= slot_n[current_slot[3:0]];
-                                mem_addr <= ({current_slot[3:0], 5'd0}); // Slot Base Address
+                                dim_m <= slot_m[current_slot[6:0]];
+                                dim_n <= slot_n[current_slot[6:0]];
+                                mem_addr <= ({current_slot[6:0], 5'd0}); // Slot Base Address
                                 print_idx <= 7'd0;
                                 print_row <= 4'd0;
                                 print_col <= 4'd0;
