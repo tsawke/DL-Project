@@ -1,8 +1,8 @@
 {
     "vivado": {
-        "install_path": "E:\\Xilinx\\2025.1\\Vivado",
-        "bin_path": "E:\\Xilinx\\2025.1\\Vivado\\bin",
-        "vivado_bat": "E:\\Xilinx\\2025.1\\Vivado\\bin\\vivado.bat"
+        "install_path": "G:\\Xilinx\\Vivado\\2024.2",
+        "bin_path": "G:\\Xilinx\\Vivado\\2024.2\\bin",
+        "vivado_bat": "G:\\Xilinx\\Vivado\\2024.2\\bin\\vivado.bat"
     },
     "board": {
         "name": "Ego1",

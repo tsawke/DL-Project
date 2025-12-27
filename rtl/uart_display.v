@@ -380,7 +380,7 @@ module uart_display (
 
                 S_DONE: begin
                     print_done <= 1;
-                    if (!start_print) state <= S_IDLE;
+                    state <= S_IDLE; // Immediately return to IDLE to avoid handshake timing issues
                 end
             endcase
             

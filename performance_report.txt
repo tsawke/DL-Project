@@ -1,0 +1,30 @@
+================================================================================
+                   PERFORMANCE OPTIMIZATION COMPARISON REPORT                   
+Matrix Size: 32x32, Kernel: 3x3, Clock: 100.0 MHz
+================================================================================
+
+1. Memory Bandwidth Analysis (Total Memory Ops)
+--------------------------------------------------------------------------------
+Strategy                       | Read Ops        | Write Ops       | Total Ops      
+--------------------------------------------------------------------------------
+Baseline (Naive)               | 9,000           | 900             | 9,900          
+Opt 1: Kernel Caching          | 909             | 900             | 1,809          
+Opt 2: Parallel Access + Caching | 909             | 900             | 1,809          
+--------------------------------------------------------------------------------
+
+[Analysis] Kernel Caching reduces memory read ops by ≈ 89.9%
+           (Matches goal: 'reduces memory read ops by ≈ 90%')
+
+2. Execution Time & Speedup Comparison
+--------------------------------------------------------------------------------
+Strategy                       | Cycles          | Time (us)       | Speedup   
+--------------------------------------------------------------------------------
+Baseline (Naive)               | 9,900           | 99.00           | 1.00      x
+Opt 1: Kernel Caching          | 1,809           | 18.09           | 5.47      x
+Opt 2: Parallel Access + Caching | 909             | 9.09            | 10.89     x
+--------------------------------------------------------------------------------
+
+Summary of Strategies:
+* Baseline (Naive): Repeatedly reading static weights. Streams inputs.
+* Opt 1: Kernel Caching: Weights cached. Inputs streamed. Reduces memory read ops.
+* Opt 2: Parallel Access + Caching: True Dual-Port RAM. Simultaneous pre-fetching & result writing.

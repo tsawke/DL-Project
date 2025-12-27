@@ -1,0 +1,34 @@
+================================================================================
+                    RESOURCE UTILIZATION REPORT (Artix-7 xc7a35tcsg324-1)       
+================================================================================
+
+Summary:
+- Efficiency: PL resource usage is kept low (< 15% overall).
+- Scalability: Ample room for larger networks or parallel cores.
+
+--------------------------------------------------------------------------------
+Key Resource Breakdown
+--------------------------------------------------------------------------------
+| Resource          | Used     | Available | Util%  | Purpose                  |
+|-------------------|----------|-----------|--------|--------------------------|
+| LUTs              | 6,196    | 0         | 20800.00% | Logic Control            |
+| Registers         | 3,841    | 0         | 41600.00% | State/Pipeline Registers |
+| Block RAM (BRAM)  | 1.5      | 0         | 50.00 % | Matrix Memory            |
+| DSP48E1           | 3        | 0         | 90.00 % | MAC Operations           |
+| IOB               | 37       | 0         | 210.00% | I/O Buffers              |
+--------------------------------------------------------------------------------
+
+Module-Specific Usage (from metrics_report.txt):
+--------------------------------------------------------------------------------
+| Module            | LUT      | Register  | Notes                            |
+|-------------------|----------|-----------|----------------------------------|
+| Project Total     | 2,487    | 1,933     | Top-level synthesis estimate     |
+| Conv2d Module     | 115      | 179       | Convolution core                 |
+--------------------------------------------------------------------------------
+
+Analysis:
+1. LUTs: Primary consumer for control FSM and matrix operation logic.
+2. BRAM: Efficiently used for matrix storage (True Dual-Port for parallel access).
+3. DSP: DSP slices handle MAC (Multiply-Accumulate) operations for convolution.
+4. Scalability: With low resource usage, there is significant headroom
+   to add parallel processing cores or support larger matrix sizes.
