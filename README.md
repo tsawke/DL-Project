@@ -1,6 +1,9 @@
 # FPGA Matrix Calculator with CNN Accelerator
 
+Tips: There's still problems in this project, the incomplete but runnable project is `DL-Project.zip`.
+
 ## 1. Overview
+
 The **FPGA Matrix Calculator** is a hardware-accelerated system designed for high-performance matrix arithmetic and Convolutional Neural Network (CNN) feature extraction. Implemented on the **Xilinx Artix-7 (EGO1)** FPGA, it functions as a specialized System-on-Chip (SoC) governed by a central Finite State Machine (FSM).
 
 The system seamlessly integrates hardware logic with a modern **Web-based GUI** via a custom UART protocol, enabling real-time control, data visualization, and automated verification.
