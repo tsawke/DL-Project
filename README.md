@@ -1,6 +1,6 @@
 # FPGA Matrix Calculator with CNN Accelerator
 
-Tips: There's still problems in this project, the incomplete but runnable project is `DL-Project.zip`.
+[Digital Logic](https://github.com/tsawke/Digital-Logic-2025Fall), CS207, Fall 2025. The project implements a matrix calculator and a convolutional neural network accelerator on a field-programmable gate array. The archived DL-Project.zip contains a runnable version with known limitations.
 
 ## 1. Overview
 

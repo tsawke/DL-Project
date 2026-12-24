@@ -100,3 +100,9 @@ temp/
 *.pth
 *.safetensors
 *.lnk
+
+# Local originals containing personal information
+/docs/Architecture Design.md
+/docs/Architecture Design.pdf
+/docs/Project-Report.md
+/docs/Project-Report.pdf
