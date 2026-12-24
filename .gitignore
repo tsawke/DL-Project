@@ -109,3 +109,9 @@ temp/
 
 # Keep the original files and cached copies local
 /docs/Architecture Design Document.docx
+
+# Original report and screenshots with contributor account names
+/docs/Project-Report.anonymous.md
+/docs/Project-Report.anonymous.pdf
+/docs/assets/image-20251225001338436.png
+/docs/assets/image-20251225001414074.png
