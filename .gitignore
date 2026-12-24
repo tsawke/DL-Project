@@ -106,3 +106,6 @@ temp/
 /docs/Architecture Design.pdf
 /docs/Project-Report.md
 /docs/Project-Report.pdf
+
+# Keep the original files and cached copies local
+/docs/Architecture Design Document.docx
